@@ -16,5 +16,6 @@ xattr -dr com.apple.quarantine "/Applications/$APP" 2>/dev/null || true
 # refresh the Finder / Dock icon cache for the new icon
 touch "/Applications/$APP"
 killall Dock >/dev/null 2>&1 || true
+touch "/Applications/$APP"
 open "/Applications/$APP"
 echo "Mind Note を入れました。メニューバーに常駐し、⌃⇧A（Control+Shift+A）で呼び出せます。"
