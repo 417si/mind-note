@@ -146,6 +146,13 @@ fn set_shortcut(app: AppHandle, accel: String, state: tauri::State<CurrentShortc
 }
 
 #[tauri::command]
+fn win_on_top(app: AppHandle, on: bool) {
+    if let Some(w) = main_window(&app) {
+        let _ = w.set_always_on_top(on);
+    }
+}
+
+#[tauri::command]
 fn home_dir() -> String {
     home().to_string_lossy().to_string()
 }
@@ -304,7 +311,7 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
-            win_hide, win_show, win_resize, set_shortcut, home_dir, fs_mkdir, fs_write, fs_read, fs_exists,
+            win_hide, win_show, win_resize, win_on_top, set_shortcut, home_dir, fs_mkdir, fs_write, fs_read, fs_exists,
             fs_rename, fs_trash, open_path, llm_tags, llm_chat
         ])
         .run(tauri::generate_context!())

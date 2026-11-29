@@ -385,7 +385,7 @@ const MODELS = [['claude-opus-5-5', 'Opus 5.5'], ['claude-sonnet-5-5', 'Sonnet 5
 const CARDC = ['#fff1a8', '#ffd9cf', '#d5f4e2', '#d9e6ff', '#e9dcff', '#f2f1ec'];
 const SHORTCUTS = ['Control+Shift+A', 'Alt+Shift+Space', 'CmdOrCtrl+Shift+Space', 'Alt+Shift+M'];
 
-const S = Object.assign({ repo: '417si/mind-note-vault', token: '', vault: '', sub: 'Mind Note', shortcut: 'Control+Shift+A', model: '', incPriv: true, auto: true }, LS.get('settings', {}));
+const S = Object.assign({ repo: '417si/mind-note-vault', token: '', vault: '', sub: 'Mind Note', shortcut: 'Control+Shift+A', model: '', incPriv: true, auto: true, onTop: false }, LS.get('settings', {}));
 const saveS = () => LS.set('settings', S);
 if (!S.keyV2) { S.shortcut = 'Control+Shift+A'; S.keyV2 = true; saveS(); }
 
@@ -1043,6 +1043,7 @@ function renderSettings() {
     <div class="row"><a class="lk" href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener" style="color:var(--acc);text-decoration:none">トークンを作る</a></div>`);
   if (env.inApp) {
     h += g('Obsidian', `<div class="row"><span>保管庫</span><input type="text" data-s="vault" value="${esc(S.vault)}" aria-label="保管庫"></div><div class="row"><span>フォルダ</span><input type="text" data-s="sub" value="${esc(S.sub)}" aria-label="フォルダ"></div><div class="row"><span style="flex:1">private も書き出す</span>${sw('incPriv', S.incPriv)}</div><div class="row"><button class="lk" data-act="openvault">Finderで開く</button><span class="sp"></span><button class="lk" data-act="exportall">すべて書き出す</button></div>`);
+    h += g('ウインドウ', `<div class="row"><span style="flex:1">いつも手前に表示</span>${sw('onTop', S.onTop)}</div>`);
     h += g('ショートカット', `<div class="row"><span class="dotst${env.shortcutOK ? ' ok' : ''}"></span><span style="flex:1">呼び出し</span><select class="sel2" data-s="shortcut" aria-label="ショートカット">${SHORTCUTS.map(k => `<option value="${k}"${k === S.shortcut ? ' selected' : ''}>${fmtKey(k)}</option>`).join('')}</select></div>`);
     h += g('ローカルLLM（lm）', `<div class="row"><span class="dotst${llm.ok ? ' ok' : ''}"></span><span style="flex:1">Ollama</span>${llm.models.length ? `<select class="sel2" data-s="model" aria-label="モデル">${llm.models.map(m => `<option${m === S.model ? ' selected' : ''}>${esc(m)}</option>`).join('')}</select>` : `<a class="lk" href="https://ollama.com/download" target="_blank" rel="noopener" style="color:var(--acc);text-decoration:none">入手</a>`}</div>
       <div class="row"><span style="flex:1">フォルダとObsidianを自動で整理</span>${sw('auto', S.auto)}</div>
@@ -1206,6 +1207,7 @@ app.addEventListener('change', e => {
   const t = e.target;
   if (t.dataset.s) {
     const k = t.dataset.s;
+    if (k === 'onTop') { S.onTop = t.checked; saveS(); if (env.inApp) inv('win_on_top', { on: S.onTop }).catch(() => {}); return; }
     if (k === 'incPriv' || k === 'auto') { S[k] = t.checked; saveS(); if (k === 'auto' && t.checked) autoOrganize(true); return; }
     if (k === 'model') { S.model = t.value; saveS(); return; }
     if (k === 'shortcut') { S.shortcut = t.value; saveS(); registerShortcut().then(() => render()); return; }
@@ -1446,6 +1448,7 @@ async function macInit() {
     syncNow();
   });
   await registerShortcut();
+  inv('win_on_top', { on: !!S.onTop }).catch(() => {});
   findVault();
   llm.check().then(ok => { if (ok && (!style || Date.now() - (style.at || 0) > 24 * 3600e3)) learn(false); });
 }
