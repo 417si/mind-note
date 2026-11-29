@@ -84,7 +84,7 @@ fn summon(app: &AppHandle) {
             let _ = w.emit("hide-request", ());
             return;
         }
-        place_near_cursor(app, &w, 340.0, 340.0);
+        place_near_cursor(app, &w, 364.0, 364.0);
         let _ = w.show();
         let _ = w.set_focus();
         let _ = w.emit("summon", ());
@@ -284,7 +284,7 @@ pub fn run() {
                     }
                     if let Some(w) = main_window(app) {
                         if id == "new" {
-                            place_near_cursor(app, &w, 340.0, 340.0);
+                            place_near_cursor(app, &w, 364.0, 364.0);
                         } else {
                             let _ = w.center();
                         }

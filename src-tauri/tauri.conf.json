@@ -13,8 +13,8 @@
       {
         "label": "main",
         "title": "Mind Note",
-        "width": 340,
-        "height": 340,
+        "width": 364,
+        "height": 364,
         "minWidth": 300,
         "minHeight": 280,
         "decorations": false,
@@ -23,18 +23,30 @@
         "visible": false,
         "resizable": true,
         "skipTaskbar": true,
-        "shadow": true,
-        "visibleOnAllWorkspaces": true,
-        "windowEffects": { "effects": ["popover"], "state": "active", "radius": 22 }
+        "shadow": false,
+        "visibleOnAllWorkspaces": true
       }
     ],
-    "security": { "csp": null }
+    "security": {
+      "csp": null
+    }
   },
   "bundle": {
     "active": true,
-    "targets": ["app"],
+    "targets": [
+      "app"
+    ],
     "category": "Productivity",
-    "icon": ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.icns", "icons/icon.png"],
-    "macOS": { "minimumSystemVersion": "12.0", "signingIdentity": "-" }
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.icns",
+      "icons/icon.png"
+    ],
+    "macOS": {
+      "minimumSystemVersion": "12.0",
+      "signingIdentity": "-"
+    }
   }
 }
