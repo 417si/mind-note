@@ -1,0 +1,1487 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Mind Note">
+<meta name="theme-color" content="#f2f2f7" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
+<title>Mind Note</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<style>
+/* VOICE quiet, Apple Notes calm: almost no words, icons do the talking
+   IDEA a sheet of Liquid Glass that becomes whatever you name
+   PICTURE the glass squircle launcher, then a white page with a floating glass dock
+   COLOUR system greys, white/black page, one Notes-yellow accent
+   TYPE SF Pro / Hiragino, large bold titles, 17px body
+   LAYOUT Mac: native vibrancy window sized per mode, sidebar + list; phone: folders, list, page */
+:root{color-scheme:light;--spec:rgba(255,255,255,1);--bg:#f2f2f7;--page:#fff;--pagea:rgba(255,255,255,.8);--side:rgba(242,242,247,.55);--ink:#000;--mute:rgba(60,60,67,.6);--sep:rgba(60,60,67,.15);--fill:rgba(120,120,128,.12);--fill2:rgba(120,120,128,.2);--acc:#e8a200;--glass:rgba(250,250,252,.72);--edge:rgba(255,255,255,.7);--rim:rgba(0,0,0,.07);--hl:rgba(255,255,255,.55);--sel:rgba(232,162,0,.16)}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;--spec:rgba(255,255,255,.2);--bg:#000;--page:#1c1c1e;--pagea:rgba(28,28,30,.76);--side:rgba(36,36,40,.4);--ink:#fff;--mute:rgba(235,235,245,.55);--sep:rgba(84,84,88,.5);--fill:rgba(118,118,128,.24);--fill2:rgba(118,118,128,.34);--acc:#ffd60a;--glass:rgba(44,44,48,.62);--edge:rgba(255,255,255,.1);--rim:rgba(0,0,0,.45);--hl:rgba(255,255,255,.12);--sel:rgba(255,214,10,.18)}}
+:root[data-theme=dark]{color-scheme:dark;--spec:rgba(255,255,255,.2);--bg:#000;--page:#1c1c1e;--pagea:rgba(28,28,30,.76);--side:rgba(36,36,40,.4);--ink:#fff;--mute:rgba(235,235,245,.55);--sep:rgba(84,84,88,.5);--fill:rgba(118,118,128,.24);--fill2:rgba(118,118,128,.34);--acc:#ffd60a;--glass:rgba(44,44,48,.62);--edge:rgba(255,255,255,.1);--rim:rgba(0,0,0,.45);--hl:rgba(255,255,255,.12);--sel:rgba(255,214,10,.18)}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--ink);font:17px/1.5 -apple-system,BlinkMacSystemFont,"SF Pro Text","Hiragino Sans","Hiragino Kaku Gothic ProN","Noto Sans JP",system-ui,sans-serif;overflow-x:clip;-webkit-font-smoothing:antialiased;caret-color:var(--acc)}
+body.web{background:var(--bg)}
+body.desk{background:transparent}
+button,input,textarea,select{font:inherit;color:inherit;letter-spacing:inherit}
+button{cursor:pointer;border:0;background:none;padding:0}
+:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+input:focus-visible,textarea:focus-visible{outline:none}
+input,textarea{outline:0}
+::placeholder{color:var(--mute)}
+.drag{-webkit-app-region:drag;app-region:drag}
+.drag button,.drag input,.drag select{-webkit-app-region:no-drag;app-region:no-drag}
+.sp{flex:1}
+.i{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.glass{background:var(--glass);-webkit-backdrop-filter:blur(22px) saturate(1.8);backdrop-filter:blur(22px) saturate(1.8);box-shadow:inset 0 .5px 0 var(--spec),inset 0 0 0 .5px var(--edge),0 0 0 .5px var(--rim),0 10px 28px -12px rgba(0,0,0,.24)}
+button{transition:transform .22s cubic-bezier(.3,1.6,.5,1),background-color .15s,box-shadow .15s,color .15s}
+button:active:not(:disabled){transform:scale(.92)}
+.nr:active,.fr:active,.recr:active,.doccard:active,.row button:active{transform:scale(.985)!important}
+#app{height:100%}
+
+/* window frames */
+.shell{min-height:100%;display:flex;justify-content:center;align-items:center}
+.win{width:100%;height:100%;display:flex;flex-direction:column;position:relative;background:var(--page)}
+body.web .shell:not(.mob){padding:28px 18px}
+body.web .shell:not(.mob) .win{height:calc(100vh - 56px);max-width:980px;border-radius:26px;overflow:hidden;box-shadow:0 0 0 .5px var(--rim),0 30px 70px -30px rgba(0,0,0,.45)}
+body.web .shell.narrow .win{max-width:760px}
+body.web .shell.wide .win{max-width:none}
+.shell.mob{align-items:stretch}
+.shell.mob .win{min-height:100%;height:auto}
+body.desk .shell{height:100%}
+body.desk .win{background:var(--pagea)}
+body.desk .glasswin .win,body.desk .split .win{background:transparent}
+
+/* launcher */
+.sq{width:min(340px,100%);aspect-ratio:1;border-radius:48px;padding:24px 22px 16px;display:flex;flex-direction:column;gap:14px}
+body.desk .sq{width:100%;height:100%;aspect-ratio:auto;border-radius:0;background:transparent;border:0;box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none}
+.sqtop{display:flex;gap:2px;height:30px;margin:-12px -10px -8px 0}
+.ic.sm{width:30px;height:30px;border-radius:10px}
+.ic.sm .i{width:18px;height:18px}
+#cmd{width:100%;border:0;background:none;resize:none;font-size:28px;line-height:1.2;font-weight:700;letter-spacing:-.02em;padding:0;height:68px}
+.chips{display:flex;flex-wrap:wrap;gap:5px}
+.chip.o{padding:0;width:32px;justify-content:center}
+.chip{display:inline-flex;align-items:center;gap:5px;height:32px;padding:0 10px 0 8px;border-radius:99px;background:var(--fill);font-size:13.5px;font-weight:600;white-space:nowrap;transition:background .15s,box-shadow .15s}
+.chip .i{width:15px;height:15px;stroke-width:2}
+.chip{box-shadow:inset 0 .5px 0 var(--spec)}
+.chip:hover{background:var(--fill2)}
+.chip.hi{background:var(--sel);box-shadow:inset 0 .5px 0 var(--spec),inset 0 0 0 1px color-mix(in srgb,var(--acc) 70%,transparent)}
+.hint{font-size:13px;color:var(--mute);height:18px;margin-top:-4px}
+.rec{margin-top:auto;display:flex;flex-direction:column}
+.recr{display:flex;align-items:center;gap:10px;height:34px;padding:0 4px;border-radius:10px;text-align:left;font-size:14.5px}
+.recr+.recr{box-shadow:0 -.5px 0 var(--sep)}
+.recr:hover{background:var(--fill)}
+.recr .i{width:17px;height:17px;color:var(--acc)}
+.recr span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1}
+.recr small{color:var(--mute);font-size:13px;white-space:nowrap}
+
+/* bars */
+.bar{display:flex;align-items:center;gap:4px;height:52px;padding:0 10px;flex:none;position:relative;z-index:6}
+.mob .bar{height:auto;padding:max(8px,env(safe-area-inset-top)) 10px 4px;min-height:52px}
+.ic{width:38px;height:38px;border-radius:12px;display:grid;place-items:center;color:var(--acc);flex:none}
+.ic:hover{background:var(--fill)}
+.ic.on{color:var(--ink);background:var(--fill);box-shadow:inset 0 .5px 0 var(--spec),inset 0 0 0 .5px var(--edge)}
+.ic.gray{color:var(--mute)}
+.back{display:inline-flex;align-items:center;gap:2px;height:38px;padding:0 10px 0 2px;color:var(--acc);font-size:17px;border-radius:12px}
+.back:hover{background:var(--fill)}
+.h{font-size:17px;font-weight:700}
+.big{font-size:34px;line-height:1.1;font-weight:800;letter-spacing:-.025em;margin:4px 20px 12px}
+.pop{position:absolute;z-index:30;border-radius:16px;padding:6px;display:flex;flex-direction:column;min-width:200px}
+.pop button{display:flex;align-items:center;gap:10px;text-align:left;padding:9px 12px;border-radius:10px;font-size:15px}
+.pop button:hover{background:var(--fill)}
+.pop .i{width:18px;height:18px}
+.pop .danger{color:#ff3b30}
+.bar .pop{right:10px;top:48px}
+.float{position:absolute;left:0;right:0;top:0;transition:background-color .2s,box-shadow .2s}
+.float.edge{background:var(--glass);-webkit-backdrop-filter:blur(22px) saturate(1.8);backdrop-filter:blur(22px) saturate(1.8);box-shadow:0 .5px 0 var(--sep)}
+.mob .float{position:sticky}
+
+/* page & blocks */
+.scroll{flex:1;overflow:auto;padding:52px 22px 110px;-webkit-overflow-scrolling:touch}
+body.web .shell.mob .scroll{overflow:visible}
+.mob .scroll{padding-top:0}
+.stamp{text-align:center;font-size:13px;color:var(--mute);margin:2px 0 10px}
+.title{width:100%;border:0;background:none;font-size:30px;line-height:1.15;font-weight:800;letter-spacing:-.02em;padding:0;margin:0 0 6px}
+.blk{position:relative;padding:6px 0}
+.bmore{position:absolute;right:-8px;top:4px;width:30px;height:30px;border-radius:10px;display:grid;place-items:center;color:var(--mute);opacity:0;transition:opacity .15s;z-index:4}
+.bmore .i{width:18px;height:18px}
+.blk:hover>.bmore,.bmore.open,.mob .bmore{opacity:.8}
+.blk .pop{right:-6px;top:36px;min-width:160px}
+textarea.grow{display:block;width:100%;border:0;background:none;resize:none;overflow:hidden;font-size:17px;line-height:1.6;padding:0;min-height:28px}
+.t-memo textarea{min-height:56px}
+.solo-memo .t-memo textarea{min-height:50vh}
+.lbl{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--mute);margin:4px 0 6px}
+.lbl .i{width:15px;height:15px}
+
+.t-todo ul{list-style:none;margin:0;padding:0}
+.t-todo li{display:flex;align-items:center;gap:12px;min-height:38px}
+.ck{appearance:none;-webkit-appearance:none;width:23px;height:23px;border-radius:50%;border:1.6px solid var(--mute);flex:none;display:grid;place-items:center;margin:0;cursor:pointer;transition:background .15s,border-color .15s}
+.ck:checked{background:var(--acc);border-color:var(--acc)}
+.ck:checked::after{content:"";width:9px;height:5px;border:2.2px solid #fff;border-top:0;border-right:0;transform:translateY(-1px) rotate(-45deg)}
+.ti{flex:1;border:0;background:none;font-size:17px;padding:6px 0;border-bottom:.5px solid var(--sep)}
+li.done .ti{color:var(--mute)}
+.due{border:0;background:none;color:var(--mute);font-size:13px;width:116px;flex:none}
+.due.empty{opacity:0;width:26px}
+li:hover .due.empty,li:focus-within .due.empty{opacity:.6}
+.addi{display:flex;align-items:center;gap:12px;min-height:38px}
+.addi span{width:23px;height:23px;border-radius:50%;border:1.6px dashed var(--fill2);flex:none}
+.addi input{flex:1;border:0;background:none;font-size:17px;padding:6px 0}
+
+.calh{display:flex;align-items:baseline;gap:8px;margin:2px 0 6px}
+.calh b{font-size:22px;font-weight:800;letter-spacing:-.01em}
+.calh small{color:var(--mute);font-size:15px;margin-right:auto}
+.calh .ic{width:34px;height:34px}
+.calg{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));row-gap:2px;text-align:center}
+.wd{font-size:13px;color:var(--mute);padding:4px 0}
+.cd{height:46px;display:flex;flex-direction:column;align-items:center;gap:3px;padding-top:4px;border-radius:12px}
+.cd:hover{background:var(--fill)}
+.cd .n{width:30px;height:30px;line-height:30px;border-radius:50%;font-size:17px}
+.cd.out .n{color:var(--mute);opacity:.6}
+.cd.today .n{color:var(--acc);font-weight:700}
+.cd.sel .n{background:var(--ink);color:var(--page);font-weight:700;box-shadow:inset 0 .5px 0 rgba(255,255,255,.3)}
+.cd.sel.today .n{background:var(--acc);color:#fff}
+.dts{display:flex;gap:3px;height:5px}
+.dts i{width:5px;height:5px;border-radius:50%;background:var(--mute)}
+.dts i.t{background:var(--acc)}
+.dayl{list-style:none;margin:8px 0 0;padding:0}
+.dayl li{display:flex;align-items:center;gap:10px;min-height:40px;border-top:.5px solid var(--sep);font-size:16px}
+.dayl li::before{content:"";width:4px;align-self:stretch;margin:9px 0;border-radius:2px;background:var(--mute)}
+.dayl li.t::before{background:var(--acc)}
+.dayl small{color:var(--mute);font-size:13px;white-space:nowrap}
+.dayl .rm{color:var(--mute);width:28px;height:28px;display:grid;place-items:center;border-radius:8px}
+.dayl .rm .i{width:15px;height:15px}
+.dayl input{flex:1;border:0;background:none;font-size:16px;padding:8px 0}
+
+.field{width:100%;border:0;background:var(--fill);border-radius:12px;padding:9px 12px;font-size:16px}
+.to{display:flex;align-items:center;gap:8px;border-bottom:.5px solid var(--sep);padding:4px 0 8px;font-size:15px;color:var(--mute)}
+.to input{flex:1;border:0;background:none;font-size:16px;color:var(--ink)}
+.bub{margin:10px 0 8px;background:var(--fill);border-radius:20px 20px 6px 20px;padding:10px 14px}
+.bub.sent{background:color-mix(in srgb,var(--acc) 22%,var(--fill))}
+.acts{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.pill{box-shadow:inset 0 .5px 0 var(--spec);display:inline-flex;align-items:center;gap:6px;height:34px;padding:0 13px;border-radius:99px;background:var(--fill);font-size:14px;font-weight:600;white-space:nowrap}
+.pill:hover{background:var(--fill2)}
+.pill .i{width:17px;height:17px}
+.pill:disabled{opacity:.4;cursor:default}
+.pill.acc{background:var(--acc);color:#fff}
+.ask{flex:1;min-width:150px;height:34px;border:0;border-radius:99px;background:var(--fill);padding:0 14px;font-size:15px}
+.pbox{background:var(--fill);border-radius:18px;padding:12px 14px 10px}
+.pbox .acts{margin-top:8px}
+.seg{display:inline-flex;padding:2px;border-radius:99px;background:var(--fill);box-shadow:inset 0 .5px 1px rgba(0,0,0,.06)}
+.seg button{height:28px;padding:0 12px;border-radius:99px;font-size:13.5px;font-weight:600;color:var(--mute)}
+.seg button.on{background:var(--page);color:var(--ink);box-shadow:inset 0 .5px 0 var(--spec),0 0 0 .5px var(--sep),0 2px 6px -2px rgba(0,0,0,.18)}
+.seg button:disabled{opacity:.4;cursor:default}
+.thsel{max-width:52%;text-overflow:ellipsis}
+.thl{display:inline-flex;align-items:baseline;gap:6px;font-size:13.5px;color:var(--mute);overflow:hidden;white-space:nowrap;max-width:46%}
+.thl .tt{overflow:hidden;text-overflow:ellipsis}
+.thl small{font-size:12.5px;opacity:.8;flex:none}
+.sel2{appearance:none;-webkit-appearance:none;height:30px;border:0;border-radius:99px;background:var(--page);padding:0 12px;font-size:13.5px;font-weight:600;box-shadow:0 0 0 .5px var(--sep)}
+.go{width:32px;height:32px;border-radius:50%;background:var(--ink);color:var(--page);box-shadow:inset 0 .5px 0 rgba(255,255,255,.35);display:grid;place-items:center;margin-left:auto}
+.go:disabled{opacity:.3;cursor:default}
+.go .i{width:17px;height:17px;stroke-width:2.3}
+.resp{margin-top:12px;white-space:pre-wrap;font-size:16px;line-height:1.65;overflow-wrap:anywhere}
+.resp small{display:flex;align-items:center;gap:6px;color:var(--mute);font-size:13px;margin-bottom:4px}
+.resp small .i{width:14px;height:14px;color:var(--acc)}
+
+/* board */
+.wb{position:relative;height:560px;border-radius:22px;background-color:var(--fill);background-image:radial-gradient(color-mix(in srgb,var(--ink) 18%,transparent) 1px,transparent 1.3px);background-size:22px 22px;overflow:hidden;touch-action:none;cursor:grab}
+.wb:active{cursor:grabbing}
+.solo{display:flex;flex-direction:column}
+.solo .t-board{flex:1;display:flex;flex-direction:column}
+.solo .wb{flex:1;height:auto;min-height:380px}
+.scroll.solo{padding-bottom:16px}
+.plane{position:absolute;left:0;top:0;width:0;height:0}
+.card{position:absolute;width:210px;background:var(--cc,#fff1a8);color:#1c1c1e;border-radius:16px;box-shadow:0 0 0 .5px rgba(0,0,0,.06),0 10px 22px -12px rgba(0,0,0,.4)}
+.grip{height:16px;cursor:grab;display:flex;justify-content:center;align-items:center}
+.grip::after{content:"";width:26px;height:4px;border-radius:2px;background:rgba(0,0,0,.14)}
+.card textarea{display:block;width:100%;border:0;background:none;resize:none;overflow:hidden;font-size:15px;line-height:1.5;padding:0 13px 11px;color:#1c1c1e;min-height:40px;caret-color:#1c1c1e}
+.bempty{position:absolute;inset:0;display:grid;place-items:center;color:var(--mute);pointer-events:none}
+.bempty .i{width:44px;height:44px;stroke-width:1.2;opacity:.6}
+.btool{position:absolute;left:50%;bottom:12px;transform:translateX(-50%);display:flex;gap:2px;padding:4px;border-radius:99px;z-index:3}
+.btool .ic{width:40px;height:40px;border-radius:99px}
+.ro{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:8px}
+.ro div{background:var(--cc);color:#1c1c1e;border-radius:14px;padding:10px 12px;white-space:pre-wrap;font-size:15px}
+
+/* floating dock */
+.dock{position:absolute;left:50%;bottom:16px;transform:translateX(-50%);display:flex;align-items:center;gap:2px;padding:5px;border-radius:99px;z-index:8}
+.mob .dock{position:fixed;bottom:max(14px,env(safe-area-inset-bottom))}
+.dock .ic{width:44px;height:44px;border-radius:99px}
+.dock .ic:hover{background:var(--fill);box-shadow:inset 0 .5px 0 var(--spec)}
+.dock .div{width:.5px;height:24px;background:var(--sep);margin:0 4px}
+
+/* talk */
+.msgs{flex:1;overflow:auto;padding:4px 16px 16px;display:flex;flex-direction:column;gap:10px}
+.m{max-width:85%;white-space:pre-wrap;overflow-wrap:anywhere;font-size:16px;line-height:1.55}
+.m.u{align-self:flex-end;background:var(--acc);color:#fff;padding:8px 14px;border-radius:20px 20px 6px 20px}
+.m.a{align-self:flex-start;padding:2px 2px}
+.m.err{color:#ff3b30}
+.m.p::after{content:"●●●";color:var(--mute);font-size:9px;letter-spacing:2px;animation:blink 1s infinite}
+@keyframes blink{50%{opacity:.3}}
+.doccard{display:flex;align-items:center;gap:10px;margin-top:10px;padding:10px 14px;border-radius:16px;font-weight:600;font-size:15px;width:100%;text-align:left}
+.doccard .i{color:var(--acc)}
+.doccard small{margin-left:auto;color:var(--mute);font-weight:400}
+.askbar{display:flex;gap:8px;align-items:flex-end;margin:0 12px 12px;padding:5px 5px 5px 16px;border-radius:24px}
+#ask{flex:1;border:0;background:none;padding:8px 0;font-size:16px;resize:none;max-height:150px}
+.tempty{margin:auto;color:var(--mute);display:grid;place-items:center}
+.tempty .i{width:46px;height:46px;stroke-width:1.2;color:var(--acc);opacity:.8}
+
+/* library */
+.split{display:grid;grid-template-columns:220px minmax(0,1fr);height:100%;width:100%}
+.side{background:var(--side);display:flex;flex-direction:column;padding:8px 8px 10px;border-right:.5px solid var(--sep);overflow:auto}
+body.web .side{background:color-mix(in srgb,var(--bg) 80%,transparent)}
+.sideh{font-size:13px;font-weight:700;color:var(--mute);padding:14px 10px 4px}
+.fr{display:flex;align-items:center;gap:8px;height:32px;padding:0 10px;border-radius:9px;text-align:left;font-size:14.5px;width:100%}
+.fr .i{width:18px;height:18px;color:var(--acc)}
+.fr span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fr small{color:var(--mute);font-size:13px}
+.fr:hover{background:var(--fill)}
+.fr.on{background:var(--fill2);box-shadow:inset 0 .5px 0 var(--spec)}
+.main{display:flex;flex-direction:column;min-height:0;background:var(--page)}
+body.desk .main{background:var(--pagea)}
+.srch{display:flex;align-items:center;gap:6px;height:36px;border-radius:99px;padding:0 12px;background:var(--fill);color:var(--mute);width:min(260px,40vw)}
+.srch .i{width:17px;height:17px}
+.srch input{flex:1;border:0;background:none;font-size:15px;color:var(--ink);height:100%}
+.list{flex:1;overflow:auto;padding:0 12px 100px}
+body.web .shell.mob .list{overflow:visible}
+.gh{font-size:13px;font-weight:700;color:var(--mute);padding:14px 10px 6px}
+.grp{background:var(--page);border-radius:14px;overflow:hidden}
+.mob .grp{margin:0 16px}
+.mob.libv .win{background:var(--bg)}
+.mob .list{padding:0 0 110px}
+.mob .gh{padding:16px 32px 6px}
+.nr{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:1px 10px;width:100%;text-align:left;padding:10px 12px;border-radius:10px;align-items:center}
+.mob .nr{border-radius:0;padding:11px 16px}
+.mob .nr+.nr{box-shadow:inset 16px .5px 0 var(--page),inset 0 .5px 0 var(--sep)}
+.nr:hover{background:var(--fill)}
+.nr.on{background:var(--sel);box-shadow:inset 0 .5px 0 var(--spec)}
+.nr .t{font-weight:700;font-size:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:flex;align-items:center;gap:5px}
+.nr .t .i{width:13px;height:13px;color:var(--mute);stroke-width:2.2}
+.nr .s{font-size:14px;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.nr .s b{color:var(--ink);font-weight:500;margin-right:6px;opacity:.8}
+.nr .k{grid-row:span 2;color:var(--mute);display:flex;gap:4px}
+.nr .k .i{width:16px;height:16px}
+.fl .fr{height:46px;border-radius:0;padding:0 16px;font-size:17px;gap:12px}
+.fl .fr+.fr{box-shadow:inset 46px .5px 0 var(--page),inset 0 .5px 0 var(--sep)}
+.fl .fr .i{width:22px;height:22px}
+.fl .chev{width:16px;height:16px;color:var(--mute);stroke-width:2.2}
+.lempty{display:grid;place-items:center;gap:8px;color:var(--mute);padding:80px 20px;text-align:center}
+.lempty .i{width:48px;height:48px;stroke-width:1.1;color:var(--acc)}
+.dockm{position:fixed;left:16px;right:16px;bottom:max(14px,env(safe-area-inset-bottom));display:flex;gap:10px;z-index:8}
+.dockm .srch{flex:1;width:auto;height:48px;border-radius:99px;background:var(--glass)}
+.dockm .fab{width:48px;height:48px;border-radius:50%;display:grid;place-items:center;color:var(--acc);flex:none}
+
+/* doc */
+.dochead{display:flex;align-items:center;gap:10px;margin:2px 0 10px}
+.dochead small{color:var(--mute);font-size:13px;margin-left:auto}
+.doct{font-size:17px!important;line-height:1.8!important;min-height:44vh!important}
+.mdv{font-size:17px;line-height:1.8;overflow-wrap:anywhere}
+.mdv h2{font-size:24px;line-height:1.25;margin:22px 0 8px;letter-spacing:-.01em}
+.mdv h3{font-size:20px;margin:18px 0 6px}
+.mdv h4{font-size:17px;margin:14px 0 4px}
+.mdv p{margin:0 0 10px}
+.mdv ul,.mdv ol{margin:0 0 10px;padding-left:1.4em}
+.mdv blockquote{margin:0 0 10px;padding-left:12px;border-left:3px solid var(--acc);color:var(--mute)}
+.mdv pre{background:var(--fill);border-radius:12px;padding:10px 12px;overflow-x:auto;font-size:14px}
+.mdv code{font-family:ui-monospace,"SF Mono",Menlo,monospace;font-size:.9em}
+.mdv hr{border:0;border-top:.5px solid var(--sep);margin:16px 0}
+.mdv a{color:var(--acc)}
+.setup .field{text-align:left}
+.setup a{color:var(--acc);font-size:14px;text-decoration:none}
+
+/* settings & setup */
+.set{flex:1;overflow:auto;padding:0 16px 40px}
+.set .gh{padding:20px 16px 6px}
+.row{display:flex;align-items:center;gap:10px;min-height:46px;padding:6px 16px;font-size:16px}
+.row+.row{box-shadow:inset 16px .5px 0 var(--page),inset 0 .5px 0 var(--sep)}
+.row .v{color:var(--mute);font-size:15px;text-align:right;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.row input[type=text]{flex:1;text-align:right;border:0;background:none;font-size:15px;color:var(--mute)}
+.row button.lk{color:var(--acc);font-size:16px}
+.sw{appearance:none;-webkit-appearance:none;width:51px;height:31px;border-radius:99px;background:var(--fill2);position:relative;cursor:pointer;transition:background .2s;flex:none;margin:0}
+.sw::after{content:"";position:absolute;left:2px;top:2px;width:27px;height:27px;border-radius:50%;background:#fff;box-shadow:0 2px 6px rgba(0,0,0,.2);transition:transform .2s}
+.sw:checked{background:#34c759}
+.sw:checked::after{transform:translateX(20px)}
+.dotst{width:9px;height:9px;border-radius:50%;background:var(--fill2);flex:none}
+.dotst.ok{background:#34c759}
+.dotst.ng{background:#ff3b30}
+details.prof{padding:0 16px 10px;font-size:14px;color:var(--mute)}
+details.prof summary{cursor:pointer;padding:8px 0}
+details.prof pre{white-space:pre-wrap;font:inherit;margin:0}
+.foot{font-size:13px;color:var(--mute);padding:8px 16px}
+.setup{width:min(380px,100%);border-radius:40px;padding:36px 30px 28px;display:flex;flex-direction:column;align-items:center;gap:14px;text-align:center}
+body.desk .setup{width:100%;height:100%;border-radius:0;background:transparent;border:0;box-shadow:none;justify-content:center}
+.setup canvas{width:88px;height:88px}
+.setup h1{font-size:30px;margin:0;letter-spacing:-.02em}
+.setup p{margin:0;color:var(--mute);font-size:15px}
+.cta{box-shadow:inset 0 .5px 0 rgba(255,255,255,.5),0 6px 16px -8px rgba(0,0,0,.35);height:46px;padding:0 28px;border-radius:99px;background:var(--acc);color:#fff;font-weight:700;font-size:16px;margin-top:8px}
+.ghost{color:var(--mute);font-size:14px}
+
+.toast{position:fixed;left:50%;bottom:max(84px,calc(env(safe-area-inset-bottom) + 76px));transform:translateX(-50%);padding:10px 18px;border-radius:99px;font-size:14.5px;display:flex;gap:14px;align-items:center;z-index:50;max-width:calc(100% - 32px);white-space:nowrap}
+.toast span{overflow:hidden;text-overflow:ellipsis}
+.toast button{font-weight:700;color:var(--acc)}
+@keyframes rise{from{transform:translateY(6px) scale(.985);opacity:0}to{transform:none;opacity:1}}
+.sq,.setup,.win{animation:rise .18s cubic-bezier(.2,.9,.3,1.2)}
+@media (prefers-reduced-motion:reduce){.sq,.setup,.win{animation:none}}
+@media (max-width:600px){.scroll{padding:52px 18px 110px}.title{font-size:28px}.bmore{right:-6px}}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<div id="toastbox"></div>
+<script>
+{
+const W = window;
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const nid = p => p + Math.random().toString(36).slice(2, 9) + Date.now().toString(36).slice(-3);
+const clone = o => JSON.parse(JSON.stringify(o));
+const ime = e => e.isComposing || e.keyCode === 229;
+const LS = {
+  get(k, d) { try { const v = localStorage.getItem('mindnote.' + k); return v == null ? d : JSON.parse(v); } catch { return d; } },
+  set(k, v) { try { localStorage.setItem('mindnote.' + k, JSON.stringify(v)); } catch {} }
+};
+const debounce = (fn, ms) => { let t; return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); }; };
+
+/* icons, drawn in the spirit of SF Symbols */
+const P = {
+  memo: '<path d="M5 6.5h14M5 11h14M5 15.5h9M5 20h5"/>',
+  board: '<rect x="3.5" y="4" width="17" height="15" rx="3.5"/><path d="M7 14.5c2.2-3.6 3.6-4.6 5.2-2.4s3 1.2 4.8-2.4"/>',
+  todo: '<circle cx="6" cy="7" r="2"/><circle cx="6" cy="17" r="2"/><path d="M11 7h9M11 17h9"/>',
+  cal: '<rect x="3.5" y="5" width="17" height="15.5" rx="3.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/>',
+  chat: '<path d="M12 4c4.7 0 8.5 3.1 8.5 7s-3.8 7-8.5 7c-1 0-2-.1-2.9-.4L4.8 19.5l1.1-3.6C4.4 14.6 3.5 12.9 3.5 11c0-3.9 3.8-7 8.5-7z"/>',
+  pl: '<rect x="3.5" y="4.5" width="17" height="15" rx="3.5"/><path d="M7.5 10l3 2.5-3 2.5M12.5 15.5h4"/>',
+  lib: '<path d="M3.5 7.5a2 2 0 0 1 2-2h4l2 2h7a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/>',
+  private: '<rect x="5" y="10.5" width="14" height="10" rx="2.5"/><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5"/>',
+  unlock: '<rect x="5" y="10.5" width="14" height="10" rx="2.5"/><path d="M8 10.5V8a4 4 0 0 1 7.7-1.5"/>',
+  compose: '<path d="M12 4.5H6.5a2.5 2.5 0 0 0-2.5 2.5v10.5A2.5 2.5 0 0 0 6.5 20H17a2.5 2.5 0 0 0 2.5-2.5V12"/><path d="M17.6 3.6a2 2 0 0 1 2.8 2.8L12.5 14.3l-3.6.9.9-3.6z"/>',
+  search: '<circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5l5 5"/>',
+  back: '<path d="M15 4.5L7.5 12l7.5 7.5"/>',
+  chev: '<path d="M9 5l7 7-7 7"/>',
+  more: '<circle cx="5.5" cy="12" r="1.2" fill="currentColor"/><circle cx="12" cy="12" r="1.2" fill="currentColor"/><circle cx="18.5" cy="12" r="1.2" fill="currentColor"/>',
+  close: '<path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/>',
+  gear: '<circle cx="12" cy="12" r="3"/><path d="M12 2.8v2.4M12 18.8v2.4M2.8 12h2.4M18.8 12h2.4M5.5 5.5l1.7 1.7M16.8 16.8l1.7 1.7M5.5 18.5l1.7-1.7M16.8 7.2l1.7-1.7"/>',
+  sidebar: '<rect x="3.5" y="4.5" width="17" height="15" rx="3.5"/><path d="M9.5 4.5v15"/>',
+  up: '<path d="M12 19V5M5.5 11.5L12 5l6.5 6.5"/>',
+  copy: '<rect x="8.5" y="8.5" width="11" height="11" rx="2.5"/><path d="M15.5 8.5V6.5A2 2 0 0 0 13.5 4.5h-7a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h2"/>',
+  send: '<path d="M4 11.5L20 4l-6.5 16-2.5-6.5z"/><path d="M11 13.5L20 4"/>',
+  trash: '<path d="M4.5 7h15M9.5 7V4.5h5V7M6.5 7l1 13h9l1-13"/>',
+  arrowup: '<path d="M12 6v12M12 6l-4 4M12 6l4 4"/>',
+  arrowdown: '<path d="M12 18V6M12 18l-4-4M12 18l4-4"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>',
+  wand: '<path d="M4 20L15 9M13 7l2-2 4 4-2 2z"/><path d="M8 4v3M6.5 5.5h3M19 14v3M17.5 15.5h3"/>',
+  doc: '<path d="M7 3.5h7l4.5 4.5v12.5H7z"/><path d="M14 3.5V8h4.5"/>',
+  sparkle: '<path d="M12 3l2 6.5L20.5 12 14 14.5 12 21l-2-6.5L3.5 12 10 9.5z"/>'
+};
+const I = (n, c = '') => `<svg class="i ${c}" viewBox="0 0 24 24" aria-hidden="true">${P[n === 'lm' ? 'sparkle' : n] || ''}</svg>`;
+
+const BLOCKS = ['memo', 'doc', 'board', 'todo', 'cal', 'chat', 'pl'];
+const CMDS = ['memo', 'doc', 'board', 'todo', 'cal', 'chat', 'pl', 'lib', 'private', 'lm'];
+const NAME = { memo: 'memo', doc: 'doc', lm: 'lm', board: 'board', todo: 'todo', cal: 'calendar', chat: 'chat', pl: 'prompt', lib: 'library', private: 'private' };
+const ALIAS = { doc: 'doc', document: 'doc', docs: 'doc', lm: 'lm', llm: 'lm', memo: 'memo', note: 'memo', m: 'memo', board: 'board', whiteboard: 'board', wb: 'board', todo: 'todo', td: 'todo', task: 'todo', tasks: 'todo', calendar: 'cal', calender: 'cal', cal: 'cal', chat: 'chat', ch: 'chat', prompt: 'pl', pr: 'pl', pl: 'pl', library: 'lib', lib: 'lib', private: 'private', priv: 'private', pv: 'private' };
+const KEYOF = Object.fromEntries(Object.entries(NAME).map(([k, v]) => [v, k]));
+const MODELS = [['claude-opus-5-5', 'Opus 5.5'], ['claude-sonnet-5-5', 'Sonnet 5.5'], ['claude-haiku-5-5', 'Haiku 5.5'], ['claude-fable-5-2', 'Fable 5.2']];
+const CARDC = ['#fff1a8', '#ffd9cf', '#d5f4e2', '#d9e6ff', '#e9dcff', '#f2f1ec'];
+const SHORTCUTS = ['Control+Shift+A', 'Alt+Shift+Space', 'CmdOrCtrl+Shift+Space', 'Alt+Shift+M'];
+
+const S = Object.assign({ repo: '417si/mind-note-vault', token: '', vault: '', sub: 'Mind Note', shortcut: 'Control+Shift+A', model: '', incPriv: true, auto: true }, LS.get('settings', {}));
+const saveS = () => LS.set('settings', S);
+if (!S.keyV2) { S.shortcut = 'Control+Shift+A'; S.keyV2 = true; saveS(); }
+
+const st = { view: 'lib', docId: null, priv: false, talk: LS.get('talk', []), libQ: '', folder: '', menu: false, bmenu: null, cal: {}, gen: null, plBusy: null, prev: {}, stale: false };
+const TA = W.__TAURI__;
+const IS_APP = !!(TA && TA.core && TA.core.invoke);
+const inv = (c, a) => TA.core.invoke(c, a || {});
+const shim = IS_APP ? {
+  fs: { mkdir: p => inv('fs_mkdir', { path: p }), writeFile: (p, data) => inv('fs_write', { path: p, data }), readFile: p => inv('fs_read', { path: p }), exists: p => inv('fs_exists', { path: p }), rename: (a, b) => inv('fs_rename', { from: a, to: b }) },
+  shell: { openPath: p => inv('open_path', { path: p }), trashItem: p => inv('fs_trash', { path: p }) }
+} : null;
+const env = { desk: shim, inApp: IS_APP, winOK: IS_APP, full: IS_APP, col: null, uid: null, sample: null, mobile: false, platform: '', origin: null, wa: null, synced: false, syncText: 'この端末', syncOK: null, installState: 'unavailable', perm: {}, shortcutOK: false, lastKey: '' };
+const isMobile = () => matchMedia('(pointer:coarse)').matches && innerWidth < 820;
+const canBoard = () => !env.mobile;
+
+/* ---------- data ---------- */
+const docs = new Map();
+for (const d of LS.get('cache', [])) if (d && d.id) docs.set(d.id, d);
+let style = LS.get('style', null);
+const cacheSave = debounce(() => LS.set('cache', [...docs.values()]), 400);
+const ymd = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+const today = () => ymd(new Date());
+const pd = s => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); };
+const WD = ['日', '月', '火', '水', '木', '金', '土'];
+const hm = t => { const d = new Date(t); return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); };
+const rel = t => { const d = new Date(t), n = new Date(); if (ymd(d) === ymd(n)) return hm(t); const y = new Date(n); y.setDate(n.getDate() - 1); if (ymd(d) === ymd(y)) return '昨日'; if (n - d < 6 * 864e5) return WD[d.getDay()] + '曜日'; return (d.getFullYear() !== n.getFullYear() ? d.getFullYear() + '/' : '') + (d.getMonth() + 1) + '/' + d.getDate(); };
+const longDate = t => { const d = new Date(t); return d.getFullYear() + '年' + (d.getMonth() + 1) + '月' + d.getDate() + '日 ' + hm(t); };
+
+function newBlock(t) {
+  const b = { id: nid('b'), type: t };
+  if (t === 'memo' || t === 'doc') b.text = '';
+  if (t === 'todo') b.items = [{ id: nid('i'), text: '', done: false, due: '' }];
+  if (t === 'cal') b.events = [];
+  if (t === 'chat') { b.to = ''; b.text = ''; b.sent = false; }
+  if (t === 'pl') { b.to = ''; b.text = ''; b.used = false; }
+  if (t === 'board') { b.cards = []; b.ox = 0; b.oy = 0; }
+  return b;
+}
+function newDoc(types, priv) {
+  const now = Date.now();
+  const d = { id: nid('d_'), title: '', private: !!priv, kind: types[0] || 'memo', folder: '', blocks: types.map(newBlock), createdAt: now, updatedAt: now, rev: now };
+  docs.set(d.id, d); return d;
+}
+function blockText(b) {
+  if (b.type === 'memo' || b.type === 'doc') return b.text || '';
+  if (b.type === 'pl') return (b.to ? b.to + ': ' : '') + (b.text || '');
+  if (b.type === 'chat') return (b.to ? b.to + ': ' : '') + (b.text || '');
+  if (b.type === 'todo') return (b.items || []).map(i => i.text).filter(Boolean).join(' / ');
+  if (b.type === 'cal') return (b.events || []).map(e => e.text).join(' / ');
+  if (b.type === 'board') return (b.cards || []).map(c => c.text).filter(Boolean).join(' / ');
+  return '';
+}
+const autoTitle = d => { for (const b of d.blocks) { const t = blockText(b).trim(); if (t) return t.split('\n')[0].replace(/^\s*(#{1,6}|[-*>]|\d+[.)])\s+/, '').replace(/[*`]/g, '').trim().slice(0, 40); } return ''; };
+const titleOf = d => (d.title || '').trim() || (d.ctitle || '').trim() || autoTitle(d) || '新規メモ';
+const isEmpty = d => !(d.title || '').trim() && d.blocks.every(b => !blockText(b).trim());
+const findBlock = id => { for (const d of docs.values()) for (const b of d.blocks) if (b.id === id) return [d, b]; return [null, null]; };
+const kindOf = d => d.kind || (d.blocks[0] && d.blocks[0].type) || 'memo';
+const fullPath = d => [NAME[kindOf(d)], d.folder].filter(Boolean).join('/');
+const mainType = d => { const ts = d.blocks.map(b => b.type); return ['board', 'cal', 'todo', 'chat', 'pl'].find(t => ts.includes(t)) || 'memo'; };
+
+/* ---------- save & sync (GitHub) ----------
+   Each note is .mindnote/docs/<id>.json in the vault repo (the source of truth),
+   plus a readable Markdown copy at <kind>/<folder>/<title>.md and an index, Mind Note.md.
+   Edits are pushed as one commit a few seconds after typing stops; the repo is polled for others' commits. */
+const pend = new Set(LS.get('pend', []));
+const savePend = () => LS.set('pend', [...pend]);
+const sync = Object.assign({ head: null, tree: null, branch: '', blobs: {}, md: {}, paths: [] }, LS.get('sync', {}));
+const saveSync = () => LS.set('sync', sync);
+let pathSet = new Set(sync.paths || []);
+const timers = new Map();
+const GH = {
+  ok: () => !!(S.repo && S.token),
+  async api(path, opt = {}) {
+    const r = await fetch('https://api.github.com/repos/' + S.repo + path, {
+      method: opt.method || 'GET', cache: 'no-store',
+      headers: Object.assign({ Authorization: 'Bearer ' + S.token, Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28' }, opt.body ? { 'Content-Type': 'application/json' } : {}),
+      body: opt.body ? JSON.stringify(opt.body) : undefined
+    });
+    if (!r.ok) { const e = new Error('GitHub ' + r.status); e.status = r.status; try { e.info = await r.json(); } catch {} throw e; }
+    return r.status === 204 ? null : r.json();
+  }
+};
+const b64dec = s => new TextDecoder().decode(Uint8Array.from(atob(s.replace(/\s/g, '')), c => c.charCodeAt(0)));
+const b64enc = s => { const b = new TextEncoder().encode(s); let out = ''; for (let i = 0; i < b.length; i += 0x8000) out += String.fromCharCode.apply(null, b.subarray(i, i + 0x8000)); return btoa(out); };
+const revOf = d => d.rev || d.updatedAt || 0;
+function syncLine(t, ok) { env.syncText = t; if (ok !== undefined) env.syncOK = ok; for (const el of $$('[data-sync]')) el.textContent = t; for (const el of $$('[data-syncdot]')) el.className = 'dotst' + (env.syncOK ? ' ok' : env.syncOK === false ? ' ng' : ''); }
+function ghError(e) {
+  if (e && e.status === 401) return 'トークンが使えません';
+  if (e && e.status === 404) return 'リポジトリが見つかりません';
+  if (e && e.status === 403) return '権限が足りません';
+  return navigator.onLine === false ? 'オフライン' : '同期できません';
+}
+
+function touch(d, meta) {
+  const now = Date.now(); if (!meta) d.updatedAt = now; d.rev = now;
+  pend.add(d.id); savePend(); cacheSave();
+  clearTimeout(timers.get(d.id));
+  timers.set(d.id, setTimeout(() => { timers.delete(d.id); const x = docs.get(d.id); if (x) { exportSoon(x); learnTick(x); } orgSoon(); schedulePush(); }, meta ? 200 : 700));
+}
+function resetSync() { sync.head = null; sync.tree = null; sync.branch = ''; sync.blobs = {}; sync.paths = []; pathSet = new Set(); saveSync(); }
+const flushAll = () => { for (const [id, t] of timers) { clearTimeout(t); timers.delete(id); const x = docs.get(id); if (x) exportSoon(x); } return pushNow(); };
+function commitDelete(id) {
+  const p = paths[id];
+  docs.delete(id); pend.add(id); savePend(); cacheSave(); schedulePush(400);
+  if (p && env.full) env.desk.shell.trashItem(p).catch(() => {});
+  delete paths[id]; LS.set('paths', paths); indexSoon();
+}
+
+async function ensureBranch() {
+  if (sync.branch) return sync.branch;
+  const repo = await fetch('https://api.github.com/repos/' + S.repo, { headers: { Authorization: 'Bearer ' + S.token, Accept: 'application/vnd.github+json' }, cache: 'no-store' });
+  if (!repo.ok) { const e = new Error('GitHub ' + repo.status); e.status = repo.status; throw e; }
+  sync.branch = (await repo.json()).default_branch || 'main'; saveSync();
+  return sync.branch;
+}
+async function headRef() {
+  const br = await ensureBranch();
+  try { return (await GH.api('/git/ref/heads/' + encodeURIComponent(br))).object.sha; }
+  catch (e) {
+    if (e.status !== 409 && e.status !== 404) throw e;
+    // an empty repository: make the first commit with the contents API
+    await GH.api('/contents/README.md', { method: 'PUT', body: { message: 'Mind Note を始める', content: b64enc('# Mind Note\n\nMind Note が書いたメモが入ります。\n'), branch: br } });
+    return (await GH.api('/git/ref/heads/' + encodeURIComponent(br))).object.sha;
+  }
+}
+async function readTree(head) {
+  const commit = await GH.api('/git/commits/' + head);
+  const tree = await GH.api('/git/trees/' + commit.tree.sha + '?recursive=1');
+  sync.tree = commit.tree.sha;
+  const remote = {}, all = [];
+  for (const t of tree.tree) { if (t.type !== 'blob') continue; all.push(t.path); if (t.path.startsWith('.mindnote/docs/') && t.path.endsWith('.json')) remote[t.path] = t.sha; }
+  pathSet = new Set(all); sync.paths = all;
+  return remote;
+}
+let pulling = null;
+function pull() { if (!pulling) pulling = doPull().finally(() => { pulling = null; }); return pulling; }
+async function doPull() {
+  if (!GH.ok()) return false;
+  const head = await headRef();
+  if (head === sync.head) { syncLine('同期済み', true); return false; }
+  const first = !sync.head;
+  const remote = await readTree(head);
+  let openHit = false, any = false;
+  for (const [p, sha] of Object.entries(remote)) {
+    if (sync.blobs[p] === sha) continue;
+    const blob = await GH.api('/git/blobs/' + sha);
+    let d; try { d = JSON.parse(b64dec(blob.content)); } catch { continue; }
+    if (!d || !d.id) continue;
+    const cur = docs.get(d.id);
+    if (cur && revOf(cur) >= revOf(d)) continue;
+    docs.set(d.id, d); pend.delete(d.id); any = true; if (st.docId === d.id) openHit = true; exportSoon(d);
+  }
+  for (const p of Object.keys(sync.blobs)) {
+    if (remote[p]) continue;
+    const id = p.slice('.mindnote/docs/'.length, -5);
+    if (pend.has(id) || !docs.has(id)) continue;
+    docs.delete(id); any = true; if (st.docId === id) openHit = true;
+    if (paths[id] && env.full) { env.desk.shell.trashItem(paths[id]).catch(() => {}); delete paths[id]; LS.set('paths', paths); }
+  }
+  if (first) for (const d of docs.values()) if (!remote['.mindnote/docs/' + d.id + '.json']) pend.add(d.id);
+  sync.blobs = remote; sync.head = head; saveSync(); savePend();
+  if (any) { cacheSave(); remoteRefresh(openHit); }
+  syncLine('同期済み', true);
+  if (pend.size) schedulePush(1500);
+  return any;
+}
+function mdPathFor(d) {
+  const base = fullPath(d) + '/' + safe(titleOf(d));
+  let p = base + '.md';
+  if (Object.entries(sync.md).some(([k, v]) => k !== d.id && v === p)) p = base + ' ' + d.id.slice(-4) + '.md';
+  return p;
+}
+function indexMd() {
+  const by = {};
+  for (const d of docs.values()) { const p = sync.md[d.id]; if (!p) continue; (by[fullPath(d)] = by[fullPath(d)] || []).push([titleOf(d), p.slice(0, -3)]); }
+  const out = ['# Mind Note', ''];
+  for (const f of Object.keys(by).sort()) { out.push('## ' + f.replace(/\//g, ' › ')); for (const [t, l] of by[f].sort()) out.push('- [[' + l + '|' + t + ']]'); out.push(''); }
+  return out.join('\n');
+}
+let pushing = false, pushT;
+function schedulePush(ms) { clearTimeout(pushT); pushT = setTimeout(pushNow, ms || 3500); }
+async function pushNow() {
+  clearTimeout(pushT);
+  if (!GH.ok() || pushing || !pend.size) return;
+  pushing = true; syncLine('同期中…');
+  const ids = [...pend];
+  const revAt = Object.fromEntries(ids.map(id => [id, revOf(docs.get(id) || {})]));
+  const prevMd = clone(sync.md);
+  try {
+    await pull();
+    const entries = []; const del = p => { if (pathSet.has(p)) entries.push({ path: p, mode: '100644', type: 'blob', sha: null }); };
+    const nextMd = Object.assign({}, sync.md);
+    for (const id of ids) {
+      const d = docs.get(id); const jp = '.mindnote/docs/' + id + '.json';
+      if (!d) { del(jp); if (nextMd[id]) del(nextMd[id]); delete nextMd[id]; continue; }
+      if (isEmpty(d)) continue;
+      const body = clone(d); delete body._local;
+      entries.push({ path: jp, mode: '100644', type: 'blob', content: JSON.stringify(body, null, 1) + '\n' });
+      sync.md = nextMd; const mp = mdPathFor(d);
+      entries.push({ path: mp, mode: '100644', type: 'blob', content: mdOf(d) });
+      if (nextMd[id] && nextMd[id] !== mp) del(nextMd[id]);
+      nextMd[id] = mp;
+    }
+    if (!entries.length) { for (const id of ids) pend.delete(id); savePend(); syncLine('同期済み', true); return; }
+    sync.md = nextMd;
+    entries.push({ path: 'Mind Note.md', mode: '100644', type: 'blob', content: indexMd() });
+    const names = ids.map(id => docs.get(id)).filter(Boolean).map(titleOf).slice(0, 3).join('、');
+    const tree = await GH.api('/git/trees', { method: 'POST', body: { base_tree: sync.tree, tree: entries } });
+    const commit = await GH.api('/git/commits', { method: 'POST', body: { message: (names || '削除') + (ids.length > 3 ? ' ほか' : '') + '（' + (env.inApp ? 'Mac' : 'iPhone') + '）', tree: tree.sha, parents: [sync.head] } });
+    await GH.api('/git/refs/heads/' + encodeURIComponent(sync.branch), { method: 'PATCH', body: { sha: commit.sha } });
+    sync.head = commit.sha; sync.blobs = await readTree(commit.sha); saveSync();
+    for (const id of ids) if (!docs.get(id) || revOf(docs.get(id)) === revAt[id]) pend.delete(id);
+    savePend(); syncLine('同期済み', true);
+  } catch (e) {
+    console.warn('push', e); sync.md = prevMd;
+    syncLine(ghError(e), false);
+    if (e && e.status === 422) { sync.head = null; schedulePush(2000); }
+    else schedulePush(30000);
+  } finally {
+    pushing = false;
+    if (pend.size && [...pend].some(id => !ids.includes(id))) schedulePush(1500);
+  }
+}
+function focusedIn() { const a = document.activeElement; return a && a !== document.body && app.contains(a) && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA'); }
+function remoteRefresh(openHit) {
+  if (st.view === 'lib') { refreshLib(); return; }
+  if (st.view === 'doc' && openHit) { if (focusedIn()) st.stale = true; else render(); }
+}
+async function syncNow(manual) {
+  if (!GH.ok()) { syncLine('この端末だけ', null); return; }
+  try { await pull(); if (pend.size) await pushNow(); }
+  catch (e) { console.warn('sync', e); syncLine(ghError(e), false); if (manual) toast(ghError(e)); }
+}
+
+/* ---------- local LLM (Ollama, through the Mac app) ---------- */
+const clean = s => s.replace(/<think>[\s\S]*?(<\/think>|$)/g, '').replace(/^\s+/, '');
+const llm = {
+  ok: false, models: [],
+  async check() {
+    if (!env.full) { this.ok = false; return false; }
+    try {
+      const j = JSON.parse(await inv('llm_tags'));
+      this.models = (j.models || []).map(m => m.name);
+      if (!this.models.includes(S.model)) { S.model = this.models[0] || ''; saveS(); }
+      this.ok = !!S.model;
+    } catch { this.ok = false; this.models = []; }
+    return this.ok;
+  },
+  async chat(messages, onText) {
+    let out = '', err = '';
+    const ch = new TA.core.Channel();
+    ch.onmessage = line => { try { const j = JSON.parse(line); if (j.error) err = j.error; const c = j.message?.content || ''; if (c) { out += c; onText && onText(clean(out)); } } catch {} };
+    await inv('llm_chat', { body: JSON.stringify({ model: S.model, messages, stream: true }), onEvent: ch });
+    if (!out) throw new Error(err || 'Ollama から返事がありません');
+    return clean(out).trim();
+  }
+};
+const parseJSON = s => { const a = s.indexOf('{'), b = s.lastIndexOf('}'); if (a < 0 || b < a) throw new Error('JSONがありません'); return JSON.parse(s.slice(a, b + 1)); };
+
+/* ---------- auto organize (local LLM on the Mac) ---------- */
+const hash = s => { let h = 5381; for (let i = 0; i < s.length; i++) h = (h * 33 + s.charCodeAt(i)) | 0; return (h >>> 0).toString(36); };
+const cHash = d => hash((d.title || '') + '|' + (d.private ? 1 : 0) + '|' + d.blocks.map(blockText).join('\n'));
+const boardHash = b => hash((b.cards || []).map(c => Math.round(c.x / 30) + ',' + Math.round(c.y / 30) + ':' + c.text).join('|'));
+const cleanFolder = f => String(f || '').split('/').map(s => s.replace(/[\\:*?"<>|#^[\]]/g, '').trim().slice(0, 24)).filter(Boolean).slice(0, 3).join('/');
+function allFolders(kind) { const s = new Set(); for (const d of docs.values()) { if (kind && kindOf(d) !== kind) continue; const ps = (d.folder || '').split('/').filter(Boolean); for (let i = 1; i <= ps.length; i++) s.add(ps.slice(0, i).join('/')); } return [...s].sort(); }
+const needsOrg = (d, force) => !isEmpty(d) && (force || Date.now() - d.updatedAt > 8000) && (!d.oh || (d.oh !== cHash(d) && Date.now() - (d.oa || 0) > 15 * 60e3));
+let orgBusy = false, orgLast = 0;
+const orgSoon = debounce(() => autoOrganize(false), 9000);
+async function autoOrganize(force) {
+  if (!S.auto || orgBusy || (!force && Date.now() - orgLast < 20000)) return;
+  if (!llm.ok) return;
+  const pub = [...docs.values()].filter(d => !d.private && needsOrg(d, force)).slice(0, 12);
+  const pri = [...docs.values()].filter(d => d.private && needsOrg(d, force)).slice(0, 6);
+  const boards = [...docs.values()].filter(d => (force || Date.now() - d.updatedAt > 8000) && d.blocks.some(b => b.type === 'board' && (b.cards || []).filter(c => c.text.trim()).length >= 2 && b.mdh !== boardHash(b))).slice(0, 2);
+  if (!pub.length && !pri.length && !boards.length) return;
+  orgBusy = true; orgLast = Date.now();
+  try {
+    if (pub.length) await classify(pub, p => llm.chat([{ role: 'user', content: p }]));
+    if (pri.length) await classify(pri, p => llm.chat([{ role: 'user', content: p }]));
+    for (const d of boards) await tidyBoards(d);
+  } catch (e) { console.warn('organize', e); }
+  orgBusy = false;
+}
+async function classify(list, ask) {
+  const prompt = 'あなたはメモアプリの整理係です。各メモにフォルダ階層・タイトル・タグを付けます。\n' +
+    '- folder: 日本語の短いトピックのフォルダ名。最大2階層で「親/子」。メモはすでに種類（memo, todo, calendar…）で分かれているので、種類名はフォルダに入れない。同じ種類の既存フォルダを優先して再利用し、似たフォルダを増やさない。\n- title: 20字以内。\n- tags: 最大3つ、空白なし。\n' +
+    'JSONだけを返してください: {"notes":[{"id":"…","folder":"仕事/会議","title":"…","tags":["…"]}]}\n\n種類ごとの既存フォルダ: ' + JSON.stringify(Object.fromEntries(BLOCKS.map(k => [NAME[k], allFolders(k)]).filter(x => x[1].length))) + '\n\nメモ:\n' +
+    list.map(d => '[' + d.id + '] ' + ((d.title || '').trim() || '（無題）') + ' <種類: ' + NAME[kindOf(d)] + '>\n' + d.blocks.map(blockText).join('\n').slice(0, 600)).join('\n\n');
+  const j = parseJSON(await ask(prompt));
+  const notes = Array.isArray(j.notes) ? j.notes : [];
+  const now = Date.now();
+  for (const d0 of list) {
+    const d = docs.get(d0.id); if (!d) continue;
+    const n = notes.find(x => x && x.id === d.id);
+    if (n) { d.folder = cleanFolder(n.folder); if (n.title) d.ctitle = String(n.title).slice(0, 40); d.tags = (Array.isArray(n.tags) ? n.tags : []).slice(0, 3).map(t => String(t).replace(/\s+/g, '').slice(0, 24)).filter(Boolean); }
+    d.oh = cHash(d); d.oa = now; touch(d, true);
+  }
+  if (st.view === 'lib') refreshLib();
+  if (st.view === 'doc') { const el = $('[data-stamp]'); const d = docs.get(st.docId); if (el && d) el.textContent = stampText(d); }
+}
+async function tidyBoards(d) {
+  for (const b of d.blocks) {
+    if (b.type !== 'board' || b.mdh === boardHash(b)) continue;
+    const cs = (b.cards || []).filter(c => c.text.trim()); if (cs.length < 2) continue;
+    const prompt = '以下はホワイトボードのカードです（座標が近いものは関連）。内容を足さず、整合性のとれたObsidian用Markdownに再構成してください。見出しは ### から、箇条書きと必要ならチェックリスト。Markdownだけを返してください。\n\n' +
+      cs.map(c => '- (x=' + Math.round(c.x) + ', y=' + Math.round(c.y) + ') ' + c.text.trim().replace(/\n/g, ' / ')).join('\n');
+    let md = '';
+    if (llm.ok) md = await llm.chat([{ role: 'user', content: prompt }]);
+    else { b.mdh = boardHash(b); b.md = ''; continue; }
+    b.md = md.replace(/^```(?:markdown|md)?\s*|```\s*$/g, '').trim(); b.mdh = boardHash(b); touch(d, true);
+  }
+}
+
+/* ---------- Obsidian ---------- */
+const paths = LS.get('paths', {});
+const expAt = {};
+const safe = s => s.replace(/[\\/:*?"<>|#^[\]\n\r\t]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80) || '新規メモ';
+const joinP = (...a) => a.filter(Boolean).join('/').replace(/\/+/g, '/');
+function clusters(cards) {
+  const cs = cards.filter(c => (c.text || '').trim());
+  const par = cs.map((_, i) => i); const f = i => par[i] === i ? i : (par[i] = f(par[i]));
+  for (let i = 0; i < cs.length; i++) for (let j = i + 1; j < cs.length; j++) if (Math.hypot(cs[i].x - cs[j].x, cs[i].y - cs[j].y) < 250) par[f(i)] = f(j);
+  const g = {}; cs.forEach((c, i) => { (g[f(i)] = g[f(i)] || []).push(c); });
+  const key = c => Math.round(c.y / 120) * 100000 + c.x;
+  return Object.values(g).map(a => a.sort((p, q) => (Math.round(p.y / 60) - Math.round(q.y / 60)) || p.x - q.x)).sort((a, b) => key(a[0]) - key(b[0]));
+}
+function boardMd(b) {
+  const out = [], single = [];
+  for (const g of clusters(b.cards || [])) {
+    if (g.length === 1) { single.push(g[0]); continue; }
+    const [h, ...rest] = g; const lines = h.text.trim().split('\n');
+    out.push('### ' + lines[0]); if (lines.length > 1) out.push(lines.slice(1).join('\n'));
+    for (const c of rest) out.push('- ' + c.text.trim().replace(/\n/g, '\n  '));
+    out.push('');
+  }
+  if (single.length) { if (out.length) out.push('### そのほか'); for (const c of single) out.push('- ' + c.text.trim().replace(/\n/g, '\n  ')); }
+  return out.join('\n').trim();
+}
+const modelName = id => (MODELS.find(m => m[0] === id) || [id, id])[1];
+function mdOf(d) {
+  const dt = t => ymd(new Date(t)) + ' ' + hm(t);
+  const tags = ['mindnote', ...new Set(d.blocks.map(b => NAME[b.type])), ...(d.tags || [])];
+  const fm = ['---', 'title: ' + JSON.stringify(titleOf(d)), 'created: ' + dt(d.createdAt), 'updated: ' + dt(d.updatedAt), 'tags: [' + tags.map(t => JSON.stringify(t)).join(', ') + ']'];
+  fm.push('type: ' + NAME[kindOf(d)], 'folder: ' + JSON.stringify(fullPath(d)));
+  if (d.private) fm.push('private: true');
+  fm.push('mindnote_id: ' + d.id, '---', '');
+  const firstLine = ((d.blocks[0] && (d.blocks[0].type === 'doc' || d.blocks[0].type === 'memo')) ? (d.blocks[0].text || '').trim().split('\n')[0] : '');
+  const body = /^#\s/.test(firstLine) ? [] : ['# ' + titleOf(d), ''];
+  for (const b of d.blocks) {
+    if (b.type === 'memo' && b.text.trim()) body.push(b.text.trim(), '');
+    if (b.type === 'todo') { const it = b.items.filter(i => i.text.trim()); if (it.length) body.push('## やること', ...it.map(i => '- [' + (i.done ? 'x' : ' ') + '] ' + i.text.trim() + (i.due ? ' 📅 ' + i.due : '')), ''); }
+    if (b.type === 'cal') { const ev = [...b.events].sort((a, c) => a.date.localeCompare(c.date)); if (ev.length) body.push('## 予定', ...ev.map(e => '- ' + e.date + ' ' + e.text), ''); }
+    if (b.type === 'chat' && (b.text.trim() || b.to)) body.push('## 下書き' + (b.to ? '（' + b.to + '）' : '') + (b.sent ? ' ✓' : ''), b.text.trim(), '');
+    if (b.type === 'doc' && b.text.trim()) body.push(b.text.trim(), '');
+    if (b.type === 'pl' && (b.text.trim() || b.to)) body.push('## プロンプト' + (b.to ? '（' + b.to + '）' : '') + (b.used ? ' ✓' : ''), b.text.trim(), '');
+    if (b.type === 'board') { const md = b.md && b.mdh === boardHash(b) ? b.md : boardMd(b); if (md) body.push('## ボード', md, ''); }
+  }
+  return fm.join('\n') + '\n' + body.join('\n').replace(/\n{3,}/g, '\n\n').trim() + '\n';
+}
+const expTimers = {};
+function exportSoon(d) {
+  if (!env.full || !S.vault) return;
+  clearTimeout(expTimers[d.id]); expTimers[d.id] = setTimeout(() => exportDoc(d.id).catch(e => console.warn(e)), 2500);
+}
+const rootDir = () => joinP(S.vault, S.sub);
+async function exportDoc(id) {
+  const d = docs.get(id); if (!d || !env.full || !S.vault || isEmpty(d)) return false;
+  if (d.private && !S.incPriv) return false;
+  const fs = env.desk.fs; const dir = joinP(rootDir(), fullPath(d));
+  await fs.mkdir(dir, { recursive: true });
+  const name = safe(titleOf(d)); let p = dir + '/' + name + '.md';
+  if (Object.entries(paths).some(([k, v]) => k !== d.id && v === p)) p = dir + '/' + name + ' ' + d.id.slice(-4) + '.md';
+  const old = paths[d.id];
+  if (old && old !== p && await fs.exists(old).catch(() => false)) await fs.rename(old, p).catch(() => {});
+  await fs.writeFile(p, mdOf(d), 'utf8');
+  paths[d.id] = p; LS.set('paths', paths); expAt[d.id] = Date.now(); indexSoon();
+  return true;
+}
+const indexSoon = debounce(async () => {
+  if (!env.full || !S.vault) return;
+  const root = rootDir(); const pre = joinP(S.vault) + '/';
+  const by = {};
+  for (const d of docs.values()) { const p = paths[d.id]; if (!p) continue; (by[fullPath(d)] = by[fullPath(d)] || []).push([titleOf(d), p.startsWith(pre) ? p.slice(pre.length, -3) : p]); }
+  const out = ['---', 'tags: [mindnote]', '---', '', '# Mind Note', ''];
+  for (const f of Object.keys(by).sort()) { out.push('## ' + (f || 'そのほか')); for (const [t, l] of by[f].sort()) out.push('- [[' + l + '|' + t + ']]'); out.push(''); }
+  await env.desk.fs.mkdir(root, { recursive: true }).catch(() => {});
+  await env.desk.fs.writeFile(root + '/Mind Note.md', out.join('\n'), 'utf8').catch(() => {});
+}, 4000);
+
+/* ---------- learning (private is never read) ---------- */
+let learning = false, sinceLearn = 0;
+const learnSources = () => [...docs.values()].filter(d => !d.private);
+function learnTick(d) {
+  if (d.private || !llm.ok || learning) return;
+  sinceLearn++;
+  if (sinceLearn >= 10 || !style || Date.now() - (style.at || 0) > 6 * 3600e3) learn(false);
+}
+async function learn(manual) {
+  if (learning) return;
+  if (!llm.ok) await llm.check();
+  if (!llm.ok) { if (manual) toast('ローカルLLMが見つかりません'); return; }
+  const chats = [], memos = [];
+  for (const d of learnSources()) for (const b of d.blocks) { if (b.type === 'chat' && b.text.trim()) chats.push(b.text.trim()); if (b.type === 'memo' && b.text.trim()) memos.push(b.text.trim()); }
+  const texts = [...chats.slice(-8), ...memos.slice(-8)].filter(t => t.length > 8).map(t => t.slice(0, 500));
+  if (texts.join('').length < 120) { if (manual) toast('文章がもう少し必要です'); sinceLearn = 0; return; }
+  learning = true; if (st.view === 'settings') render();
+  try {
+    const profile = await llm.chat([{ role: 'user', content: '次はある人が書いた文章です。この人の代筆に使えるよう、文体の特徴を日本語の箇条書き8項目以内でまとめてください。語尾、敬語の度合い、絵文字や記号、句読点、文の長さ、よく使う言い回しに注目し、内容の要約はしないでください。\n\n' + texts.map((t, i) => '[' + (i + 1) + ']\n' + t).join('\n\n') }]);
+    style = { profile: profile.slice(0, 1500), samples: chats.filter(t => t.length > 10).slice(-6).map(t => t.slice(0, 300)), n: learnSources().length, at: Date.now() };
+    LS.set('style', style);
+    sinceLearn = 0; if (manual) toast('文体を学習しました');
+  } catch (e) { if (manual) toast('学習できませんでした'); }
+  learning = false; if (st.view === 'settings') render();
+}
+
+/* ---------- rendering ---------- */
+const app = $('#app');
+const fmtKey = k => env.platform === 'win32' ? k.replace('CmdOrCtrl', 'Ctrl') : k.replace('CmdOrCtrl', '⌘').replace('Control', '⌃').replace('Alt', '⌥').replace('Shift', '⇧').replace(/\+/g, '');
+const sortedDocs = () => [...docs.values()].sort((a, b) => b.updatedAt - a.updatedAt);
+const launchCmds = () => CMDS.filter(c => c !== 'board' || canBoard());
+const closeBtn = () => env.inApp ? `<button class="ic gray" data-act="hide" aria-label="閉じる">${I('close')}</button>` : '';
+const stampText = d => fullPath(d).replace(/\//g, ' › ') + '  ·  ' + longDate(d.updatedAt);
+const grow = t => { t.style.height = 'auto'; t.style.height = t.scrollHeight + 'px'; };
+
+function render() {
+  env.mobile = isMobile();
+  document.body.classList.toggle('web', !env.winOK);
+  const v = st.view;
+  app.innerHTML = v === 'setup' ? renderSetup() : v === 'launch' ? renderLaunch() : v === 'talk' ? renderTalk() : v === 'doc' ? renderDoc() : v === 'settings' ? renderSettings() : renderLib();
+  for (const t of $$('textarea.grow')) grow(t);
+  if (v === 'talk') { const m = $('#msgs'); if (m) m.scrollTop = m.scrollHeight; }
+  if (v === 'setup') { const c = $('#logo'); if (c) c.getContext('2d').drawImage(iconCanvas(176), 0, 0); }
+  fitWindow();
+}
+
+function renderLaunch() {
+  const rec = sortedDocs().slice(0, 3);
+  return `<div class="shell glasswin"><div class="sq glass">
+    <div class="sqtop drag"><span class="sp"></span>${env.inApp ? `<button class="ic sm" data-cmd="lm" title="lm（ローカルLLM）" aria-label="lm">${I('lm')}</button>` : ''}<button class="ic sm${st.priv ? ' on' : ''}" data-cmd="private" title="private" aria-label="private">${I('private')}</button><button class="ic sm" data-cmd="lib" title="library" aria-label="library">${I('lib')}</button></div>
+    <textarea id="cmd" rows="2" placeholder="${st.priv ? 'private' : '新規'}" autocomplete="off" spellcheck="false" aria-label="種類を入力"></textarea>
+    <div class="chips">${launchCmds().filter(c => BLOCKS.includes(c)).map(c => (c === 'lib' || c === 'private') ? `<button class="chip o" data-cmd="${c}" title="${NAME[c]}" aria-label="${NAME[c]}">${I(c)}</button>` : `<button class="chip" data-cmd="${c}">${I(c)}${NAME[c]}</button>`).join('')}</div>
+    <div class="hint" id="hint"></div>
+    <div class="rec">${rec.map(d => `<button class="recr" data-open="${esc(d.id)}">${I(mainType(d))}<span>${esc(titleOf(d))}</span><small>${rel(d.updatedAt)}</small></button>`).join('')}</div>
+  </div></div>`;
+}
+function parseCmd(v) {
+  const raw = v.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  if (!raw.length) return { kind: 'empty' };
+  const w = raw.map(x => ALIAS[x]);
+  if (w.every(Boolean)) return { kind: 'cmd', words: w };
+  if (raw.length === 1 && /^[a-z]+$/.test(raw[0])) { const m = launchCmds().filter(c => NAME[c].startsWith(raw[0])); if (m.length === 1) return { kind: 'partial', match: m[0] }; }
+  return { kind: 'text' };
+}
+function hintFor(v) {
+  const p = parseCmd(v);
+  if (p.kind === 'empty') return '';
+  if (p.kind === 'partial') return 'tab  ' + NAME[p.match];
+  if (p.kind === 'cmd') return '↩  ' + p.words.map(x => NAME[x]).join(' + ');
+  return env.inApp ? '↩  lm に話しかける' : '↩  メモ';
+}
+
+function renderTalk() {
+  return `<div class="shell glasswin${env.mobile ? ' mob' : ''}"><div class="win">
+    <header class="bar drag"><button class="ic" data-act="launch" aria-label="戻る">${I('back')}</button><span class="sp"></span>
+    <button class="ic" data-act="talksave" aria-label="メモにする" title="メモにする">${I('compose')}</button><button class="ic gray" data-act="talkclear" aria-label="消す" title="消す">${I('trash')}</button>${closeBtn()}</header>
+    <div class="msgs" id="msgs">${msgsHtml()}</div>
+    <div class="askbar glass"><textarea id="ask" rows="1" placeholder="${esc(S.model || 'ローカルLLM')}"></textarea><button class="go" data-act="talksend" aria-label="送る">${I('arrowup')}</button></div>
+  </div></div>`;
+}
+function msgsHtml() {
+  if (!st.talk.length) return `<div class="tempty">${I('sparkle')}</div>`;
+  return st.talk.map(m => {
+    const d = m.doc && docs.get(m.doc);
+    return `<div class="m ${m.role === 'user' ? 'u' : 'a'}${m.err ? ' err' : ''}${m.pending ? ' p' : ''}">${esc(m.content)}${d ? `<button class="doccard glass" data-open="${esc(d.id)}">${I(mainType(d))}${esc(titleOf(d))}<small>開く</small></button>` : ''}</div>`;
+  }).join('');
+}
+
+function renderDoc() {
+  const d = docs.get(st.docId);
+  if (!d) { st.view = 'lib'; return renderLib(); }
+  const hasBoard = d.blocks.some(b => b.type === 'board') && canBoard();
+  const solo = d.blocks.length === 1 && hasBoard;
+  const soloMemo = d.blocks.length === 1 && d.blocks[0].type === 'memo';
+  const tools = BLOCKS.filter(t => t !== 'board' || canBoard());
+  return `<div class="shell ${hasBoard ? 'wide' : 'narrow'}${env.mobile ? ' mob' : ''}"><div class="win">
+    <header class="bar float drag">
+      ${env.mobile || !env.inApp ? `<button class="back" data-act="lib">${I('back')}${env.mobile ? 'メモ' : ''}</button>` : `<button class="ic" data-act="lib" aria-label="ライブラリ">${I('sidebar')}</button>`}
+      <span class="sp"></span>
+      <button class="ic${d.private ? ' on' : ''}" data-act="priv" aria-label="private" title="${d.private ? 'private（学習しない）' : '学習してよい'}">${I(d.private ? 'private' : 'unlock')}</button>
+      <button class="ic" data-act="menu" aria-label="メニュー">${I('more')}</button>${closeBtn()}
+      ${st.menu ? menuHtml(d) : ''}
+    </header>
+    <div class="scroll${solo ? ' solo' : ''}${soloMemo ? ' solo-memo' : ''}" id="blocks">
+      <div class="stamp" data-stamp>${esc(stampText(d))}</div>
+      <input id="title" class="title" value="${esc(d.title)}" placeholder="${esc(d.ctitle || autoTitle(d) || 'タイトル')}" autocomplete="off">
+      ${d.blocks.map(b => blockHtml(d, b)).join('')}
+    </div>
+    ${solo ? '' : `<nav class="dock glass">${tools.map(t => `<button class="ic" data-add="${t}" aria-label="${NAME[t]}" title="${NAME[t]}">${I(t)}</button>`).join('')}</nav>`}
+  </div></div>`;
+}
+function menuHtml(d) {
+  const it = [];
+  if (env.full && S.vault) it.push(`<button data-act="obsopen">${I('doc')}Obsidianで開く</button>`);
+  it.push(`<button data-act="copymd">${I('copy')}Markdownをコピー</button>`);
+  if (!d.private && llm.ok) it.push(`<button data-act="organize">${I('wand')}いま整理する</button>`);
+  it.push(`<button class="danger" data-act="deldoc">${I('trash')}削除</button>`);
+  return `<div class="pop glass">${it.join('')}</div>`;
+}
+function blockHtml(d, b) {
+  const i = d.blocks.indexOf(b), n = d.blocks.length;
+  const open = st.bmenu === b.id;
+  const pop = open ? `<div class="pop glass">${i > 0 ? `<button data-act="up">${I('arrowup')}上へ</button>` : ''}${i < n - 1 ? `<button data-act="down">${I('arrowdown')}下へ</button>` : ''}<button class="danger" data-act="delblk">${I('trash')}削除</button></div>` : '';
+  const showMore = !(n === 1 && b.type === 'memo');
+  return `<section class="blk t-${b.type}" data-b="${esc(b.id)}">${showMore ? `<button class="bmore${open ? ' open' : ''}" data-act="bmenu" aria-label="ブロックのメニュー">${I('more')}</button>${pop}` : ''}${bodyHtml(d, b)}</section>`;
+}
+function mdHtml(src) {
+  const inline = t => esc(t).replace(/`([^`]+)`/g, '<code>$1</code>').replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>').replace(/(^|[^*])\*([^*\s][^*]*)\*/g, '$1<i>$2</i>').replace(/\[([^\]]+)\]\((https:\/\/[^)\s]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>');
+  let out = '', list = null, code = false, buf = [];
+  const close = () => { if (list) { out += '</' + list + '>'; list = null; } };
+  for (const line of src.split('\n')) {
+    if (line.trim().startsWith('```')) { if (code) { out += '<pre><code>' + esc(buf.join('\n')) + '</code></pre>'; buf = []; code = false; } else { close(); code = true; } continue; }
+    if (code) { buf.push(line); continue; }
+    const hd = line.match(/^(#{1,3})\s+(.*)/), ul = line.match(/^\s*[-*]\s+(.*)/), ol = line.match(/^\s*\d+[.)]\s+(.*)/), q = line.match(/^>\s?(.*)/);
+    const want = ul ? 'ul' : ol ? 'ol' : null;
+    if (list && list !== want) close();
+    if (hd) out += '<h' + (hd[1].length + 1) + '>' + inline(hd[2]) + '</h' + (hd[1].length + 1) + '>';
+    else if (want) { if (!list) { out += '<' + want + '>'; list = want; } out += '<li>' + inline((ul || ol)[1]) + '</li>'; }
+    else if (q) out += '<blockquote>' + inline(q[1]) + '</blockquote>';
+    else if (/^\s*-{3,}\s*$/.test(line)) out += '<hr>';
+    else if (line.trim()) out += '<p>' + inline(line) + '</p>';
+  }
+  if (code) out += '<pre><code>' + esc(buf.join('\n')) + '</code></pre>';
+  close();
+  return out;
+}
+function bodyHtml(d, b) {
+  if (b.type === 'memo') return `<textarea class="grow" data-f="text" placeholder="${d.blocks.length === 1 ? 'メモ' : ''}">${esc(b.text)}</textarea>`;
+  if (b.type === 'todo') return `<ul>${b.items.map(it => `<li class="${it.done ? 'done' : ''}" data-i="${esc(it.id)}"><input type="checkbox" class="ck" data-f="done"${it.done ? ' checked' : ''} aria-label="完了"><input class="ti" data-f="itext" value="${esc(it.text)}" aria-label="やること"><input type="date" class="due${it.due ? '' : ' empty'}" data-f="due" value="${esc(it.due)}" aria-label="期限"></li>`).join('')}</ul><label class="addi"><span></span><input data-f="inew" aria-label="追加"></label>`;
+  if (b.type === 'cal') return calHtml(d, b);
+  if (b.type === 'chat') {
+    const g = st.gen === b.id;
+    return `<div class="to">To<input data-f="to" value="${esc(b.to)}" aria-label="宛先"></div><div class="bub${b.sent ? ' sent' : ''}"><textarea class="grow" data-f="text" aria-label="下書き">${esc(b.text)}</textarea></div>
+      <div class="acts">${env.inApp ? `<input class="ask" data-f="ask" placeholder="伝えたいこと" aria-label="伝えたいこと"><button class="pill" data-act="gen"${g ? ' disabled' : ''} title="自分っぽく書く">${I('sparkle')}${g ? '…' : ''}</button>` : ''}
+      <button class="pill" data-act="copy" aria-label="コピー">${I('copy')}</button><button class="pill${b.sent ? ' acc' : ''}" data-act="sent" aria-label="送信済み">${I('send')}</button></div>`;
+  }
+  if (b.type === 'doc') {
+    const pv = !!st.prev[b.id]; const n = (b.text || '').replace(/\s/g, '').length;
+    return `<div class="dochead"><div class="seg"><button class="${pv ? '' : 'on'}" data-act="docedit">書く</button><button class="${pv ? 'on' : ''}" data-act="docview">見る</button></div><small>${n.toLocaleString()} 字</small></div>` +
+      (pv ? `<div class="mdv">${mdHtml(b.text || '') || '<p style="color:var(--mute)">まだ何もありません</p>'}</div>` : `<textarea class="grow doct" data-f="text" placeholder="# 見出し&#10;本文はMarkdownで書けます" aria-label="文書">${esc(b.text)}</textarea>`);
+  }
+  if (b.type === 'pl') {
+    return `<div class="to">To<input data-f="to" value="${esc(b.to || '')}" placeholder="Claude、ChatGPT…" aria-label="使う先"></div><div class="pbox" style="margin:10px 0 8px"><textarea class="grow" data-f="text" placeholder="プロンプトを書く" aria-label="プロンプト">${esc(b.text)}</textarea></div>
+      <div class="acts"><button class="pill" data-act="copy" aria-label="コピー" title="コピー">${I('copy')}</button><button class="pill${b.used ? ' acc' : ''}" data-act="plused" aria-label="使った" title="使った">${I('send')}</button></div>`;
+  }
+  if (b.type === 'board') {
+    if (!canBoard()) return `<div class="ro">${b.cards.filter(c => c.text.trim()).map(c => `<div style="--cc:${c.color}">${esc(c.text)}</div>`).join('')}</div>`;
+    return `<div class="wb" data-board style="background-position:${b.ox}px ${b.oy}px"><div class="plane" style="transform:translate(${b.ox}px,${b.oy}px)">${b.cards.map(cardHtml).join('')}</div>
+      ${b.cards.length ? '' : `<div class="bempty">${I('board')}</div>`}
+      <div class="btool glass"><button class="ic" data-act="addcard" aria-label="付箋を追加">${I('plus')}</button>${d.blocks.length === 1 ? BLOCKS.filter(t => t !== 'board').map(t => `<button class="ic" data-add="${t}" aria-label="${NAME[t]}" title="${NAME[t]}">${I(t)}</button>`).join('') : ''}</div></div>`;
+  }
+  return '';
+}
+const cardHtml = c => `<div class="card" data-c="${esc(c.id)}" style="left:${c.x}px;top:${c.y}px;--cc:${c.color}"><div class="grip"></div><textarea class="grow" data-f="card" aria-label="付箋">${esc(c.text)}</textarea></div>`;
+
+function allEvents() {
+  const out = {}; const push = (k, v) => (out[k] = out[k] || []).push(v);
+  for (const d of docs.values()) for (const b of d.blocks) {
+    if (b.type === 'cal') for (const e of b.events) push(e.date, { text: e.text, doc: d.id, b: b.id, e: e.id, k: 'c' });
+    if (b.type === 'todo') for (const it of b.items) if (it.due && it.text.trim()) push(it.due, { text: it.text, doc: d.id, k: 't' });
+  }
+  return out;
+}
+function calHtml(d, b) {
+  const cv = st.cal[b.id] || (st.cal[b.id] = { m: today().slice(0, 7), sel: today() });
+  const [y, m] = cv.m.split('-').map(Number);
+  const start = new Date(y, m - 1, 1 - new Date(y, m - 1, 1).getDay());
+  const ev = allEvents(); const td = today(); const cells = [];
+  for (let i = 0; i < 42; i++) {
+    const x = new Date(start); x.setDate(start.getDate() + i); const k = ymd(x); const es = ev[k] || [];
+    cells.push(`<button class="cd${x.getMonth() !== m - 1 ? ' out' : ''}${k === td ? ' today' : ''}${k === cv.sel ? ' sel' : ''}" data-act="calday" data-date="${k}" aria-label="${k}"><span class="n">${x.getDate()}</span><span class="dts">${es.slice(0, 3).map(e => `<i class="${e.k === 't' ? 't' : ''}"></i>`).join('')}</span></button>`);
+  }
+  const sd = pd(cv.sel); const list = ev[cv.sel] || [];
+  return `<div class="calh"><b>${m}月</b><small>${y}</small><button class="ic" data-act="calprev" aria-label="前の月">${I('back')}</button><button class="ic" data-act="calnext" aria-label="次の月">${I('chev')}</button></div>
+    <div class="calg">${WD.map(w => `<span class="wd">${w}</span>`).join('')}${cells.join('')}</div>
+    <ul class="dayl">${list.map(e => { const od = docs.get(e.doc); return `<li class="${e.k === 't' ? 't' : ''}"><span style="flex:1">${esc(e.text)}</span>${e.doc !== d.id && od ? `<small>${esc(titleOf(od))}</small>` : ''}${e.b === b.id ? `<button class="rm" data-act="calrm" data-e="${esc(e.e)}" aria-label="削除">${I('close')}</button>` : ''}</li>`; }).join('')}
+    <li><input data-f="calnew" placeholder="${sd.getMonth() + 1}/${sd.getDate()}（${WD[sd.getDay()]}）に追加" aria-label="予定を追加"></li></ul>`;
+}
+
+/* library */
+function folderTree() {
+  const cnt = {};
+  for (const d of docs.values()) { const ps = fullPath(d).split('/'); for (let i = 1; i <= ps.length; i++) { const p = ps.slice(0, i).join('/'); cnt[p] = (cnt[p] || 0) + 1; } }
+  const ord = p => BLOCKS.indexOf(KEYOF[p.split('/')[0]]);
+  return Object.keys(cnt).sort((a, b) => ord(a) - ord(b) || a.localeCompare(b, 'ja')).map(p => ({ p, depth: p.split('/').length - 1, name: p.split('/').pop(), n: cnt[p] }));
+}
+const inFolder = (d, f) => { if (f === '') return true; if (f === '__private') return d.private; const p = fullPath(d); return p === f || p.startsWith(f + '/'); };
+const folderName = f => f === '' ? 'すべてのメモ' : f === '__private' ? 'private' : f.split('/').pop();
+function folderRows(cls) {
+  const all = docs.size, pv = [...docs.values()].filter(d => d.private).length;
+  const row = (f, name, n, icon, depth = 0) => `<button class="fr${!env.mobile && st.folder === f ? ' on' : ''}" data-folder="${esc(f)}" style="padding-left:${(env.mobile ? 16 : 10) + depth * 18}px">${I(icon)}<span>${esc(name)}</span><small>${n}</small>${cls ? I('chev', 'chev') : ''}</button>`;
+  return row('', 'すべてのメモ', all, 'lib') + folderTree().map(t => row(t.p, t.name, t.n, t.depth ? 'lib' : KEYOF[t.name], t.depth)).join('') + (pv ? row('__private', 'private', pv, 'private') : '');
+}
+function libList() {
+  const q = st.libQ.trim().toLowerCase();
+  let list = sortedDocs().filter(d => inFolder(d, st.folder));
+  if (q) list = sortedDocs().filter(d => (titleOf(d) + ' ' + (d.folder || '') + ' ' + (d.tags || []).join(' ') + ' ' + d.blocks.map(blockText).join(' ')).toLowerCase().includes(q));
+  if (!list.length) return `<div class="lempty">${I(docs.size ? 'search' : 'compose')}${docs.size ? '' : (env.inApp ? fmtKey(S.shortcut) : '')}</div>`;
+  const n = new Date(); const t0 = new Date(n.getFullYear(), n.getMonth(), n.getDate()).getTime();
+  const bucket = t => t >= t0 ? '今日' : t >= t0 - 864e5 ? '昨日' : t >= t0 - 7 * 864e5 ? '過去7日間' : t >= t0 - 30 * 864e5 ? '過去30日間' : (new Date(t).getFullYear()) + '年';
+  let last = '', out = '', open = false;
+  for (const d of list) {
+    const g = bucket(d.updatedAt);
+    if (g !== last) { if (open) out += '</div>'; out += `<div class="gh">${g}</div><div class="grp">`; open = true; last = g; }
+    const snip = d.blocks.map(blockText).join(' ').replace(/\s+/g, ' ').trim();
+    const t = titleOf(d); const s = snip.startsWith(t) ? snip.slice(t.length).trim() : snip;
+    const kinds = [...new Set(d.blocks.map(b => b.type))].filter(x => x !== 'memo').slice(0, 2);
+    out += `<button class="nr${!env.mobile && st.docId === d.id ? ' on' : ''}" data-open="${esc(d.id)}"><span class="t">${esc(t)}${d.private ? I('private') : ''}</span><span class="k">${kinds.map(k => I(k)).join('')}</span><span class="s"><b>${rel(d.updatedAt)}</b>${esc(s.slice(0, 80) || (d.folder ? d.folder : ''))}</span></button>`;
+  }
+  return out + (open ? '</div>' : '');
+}
+function refreshLib() {
+  const l = $('#list'); if (l) l.innerHTML = libList();
+  const f = $('#folders'); if (f) f.innerHTML = folderRows(env.mobile);
+}
+const searchBox = () => `<label class="srch${env.mobile ? ' glass' : ''}">${I('search')}<input id="libq" type="search" placeholder="検索" value="${esc(st.libQ)}" autocomplete="off"></label>`;
+function renderLib() {
+  if (env.mobile) {
+    if (st.folder === null) return `<div class="shell mob libv"><div class="win">
+      <header class="bar"><span class="sp"></span><button class="ic" data-act="settings" aria-label="設定">${I('gear')}</button></header>
+      <h1 class="big">フォルダ</h1><div class="grp fl" id="folders">${folderRows(true)}</div>
+      <div class="foot" data-sync>${esc(env.syncText)}</div>
+      <nav class="dockm">${searchBox()}<button class="fab glass" data-act="new" aria-label="新規">${I('compose')}</button></nav></div></div>`;
+    return `<div class="shell mob libv"><div class="win">
+      <header class="bar"><button class="back" data-act="folders">${I('back')}フォルダ</button><span class="sp"></span></header>
+      <h1 class="big">${esc(st.libQ ? '検索' : folderName(st.folder))}</h1>
+      <div class="list" id="list">${libList()}</div>
+      <nav class="dockm">${searchBox()}<button class="fab glass" data-act="new" aria-label="新規">${I('compose')}</button></nav></div></div>`;
+  }
+  if (st.folder === null) st.folder = '';
+  return `<div class="shell"><div class="win split">
+    <aside class="side drag"><div style="height:${env.inApp ? 30 : 6}px"></div>
+      <div class="sideh">フォルダ</div><div id="folders">${folderRows(false)}</div><span class="sp"></span>
+      <div style="display:flex;align-items:center;gap:2px;padding-top:6px"><button class="ic gray" data-act="settings" aria-label="設定">${I('gear')}</button><span class="dotst${env.syncOK ? ' ok' : env.syncOK === false ? ' ng' : ''}" title="${esc(env.syncText)}" data-syncdot></span><span data-sync style="font-size:13px;color:var(--mute);margin-left:4px">${esc(env.syncText)}</span></div></aside>
+    <main class="main"><header class="bar drag"><b class="h" style="padding-left:8px">${esc(st.libQ ? '検索' : folderName(st.folder))}</b><span class="sp"></span>${searchBox()}<button class="ic" data-act="new" aria-label="新規">${I('compose')}</button>${closeBtn()}</header>
+      <div class="list" id="list">${libList()}</div></main>
+  </div></div>`;
+}
+
+function renderSettings() {
+  const sw = (k, on) => `<input type="checkbox" class="sw" data-s="${k}"${on ? ' checked' : ''}>`;
+  const g = (title, rows) => `<div class="gh">${title}</div><div class="grp">${rows}</div>`;
+  let h = g('GitHub 同期', `<div class="row"><span class="dotst${env.syncOK ? ' ok' : env.syncOK === false ? ' ng' : ''}" data-syncdot></span><span data-sync style="flex:1">${esc(env.syncText)}</span><button class="lk" data-act="syncnow">今すぐ同期</button></div>
+    <div class="row"><span>リポジトリ</span><input type="text" data-s="repo" value="${esc(S.repo)}" placeholder="owner/name" autocomplete="off" aria-label="リポジトリ"></div>
+    <div class="row"><span>トークン</span><input type="text" data-s="token" value="${S.token ? '••••••••' + esc(S.token.slice(-4)) : ''}" placeholder="github_pat_…" autocomplete="off" aria-label="トークン"></div>
+    <div class="row"><a class="lk" href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener" style="color:var(--acc);text-decoration:none">トークンを作る</a></div>`);
+  if (env.inApp) {
+    h += g('Obsidian', `<div class="row"><span>保管庫</span><input type="text" data-s="vault" value="${esc(S.vault)}" aria-label="保管庫"></div><div class="row"><span>フォルダ</span><input type="text" data-s="sub" value="${esc(S.sub)}" aria-label="フォルダ"></div><div class="row"><span style="flex:1">private も書き出す</span>${sw('incPriv', S.incPriv)}</div><div class="row"><button class="lk" data-act="openvault">Finderで開く</button><span class="sp"></span><button class="lk" data-act="exportall">すべて書き出す</button></div>`);
+    h += g('ショートカット', `<div class="row"><span class="dotst${env.shortcutOK ? ' ok' : ''}"></span><span style="flex:1">呼び出し</span><select class="sel2" data-s="shortcut" aria-label="ショートカット">${SHORTCUTS.map(k => `<option value="${k}"${k === S.shortcut ? ' selected' : ''}>${fmtKey(k)}</option>`).join('')}</select></div>`);
+    h += g('ローカルLLM（lm）', `<div class="row"><span class="dotst${llm.ok ? ' ok' : ''}"></span><span style="flex:1">Ollama</span>${llm.models.length ? `<select class="sel2" data-s="model" aria-label="モデル">${llm.models.map(m => `<option${m === S.model ? ' selected' : ''}>${esc(m)}</option>`).join('')}</select>` : `<a class="lk" href="https://ollama.com/download" target="_blank" rel="noopener" style="color:var(--acc);text-decoration:none">入手</a>`}</div>
+      <div class="row"><span style="flex:1">フォルダとObsidianを自動で整理</span>${sw('auto', S.auto)}</div>
+      <div class="row"><span style="flex:1">文体の学習</span><span class="v">${style ? rel(style.at) : '—'}</span><button class="lk" data-act="learn"${learning ? ' disabled' : ''}>${learning ? '…' : '学習'}</button></div>
+      ${style ? `<details class="prof"><summary>学習した文体</summary><pre>${esc(style.profile)}</pre><p><button class="lk" data-act="unlearn" style="color:#ff3b30">リセット</button></p></details>` : ''}`);
+  }
+  return `<div class="shell narrow libv${env.mobile ? ' mob' : ''}"><div class="win" style="background:var(--bg)">
+    <header class="bar drag"><button class="back" data-act="lib">${I('back')}${env.mobile ? 'フォルダ' : ''}</button><span class="sp"></span>${closeBtn()}</header>
+    <h1 class="big">設定</h1><div class="set">${h}</div></div></div>`;
+}
+function renderSetup() {
+  return `<div class="shell glasswin"><div class="setup glass"><div class="drag" style="height:10px;align-self:stretch"></div>
+    <canvas id="logo" width="176" height="176"></canvas><h1>Mind Note</h1><p>GitHub のリポジトリで Mac と iPhone を同期します</p>
+    <input class="field" id="su-repo" value="${esc(S.repo)}" placeholder="owner/name" autocomplete="off" aria-label="リポジトリ">
+    <input class="field" id="su-token" type="password" placeholder="トークン（github_pat_…）" autocomplete="off" aria-label="トークン">
+    <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">トークンを作る（このリポジトリの Contents を読み書き）</a>
+    <button class="cta" data-act="connect">つなぐ</button><button class="ghost" data-act="skipsetup">あとで</button></div></div>`;
+}
+
+/* toast */
+let toastT;
+function toast(msg, action) {
+  const box = $('#toastbox'); clearTimeout(toastT);
+  box.innerHTML = `<div class="toast glass" role="status"><span>${esc(msg)}</span>${action ? `<button id="toastact">${esc(action.label)}</button>` : ''}</div>`;
+  if (action) $('#toastact').onclick = () => { action.fn(); box.innerHTML = ''; };
+  toastT = setTimeout(() => { box.innerHTML = ''; }, action ? 6000 : 2600);
+}
+
+/* ---------- navigation ---------- */
+function leaveDoc() {
+  const d = docs.get(st.docId); if (!d) return;
+  if (isEmpty(d)) { commitDelete(d.id); return; }
+  if (timers.has(d.id)) { clearTimeout(timers.get(d.id)); timers.delete(d.id); exportSoon(d); schedulePush(300); }
+  setTimeout(() => autoOrganize(true), 600);
+}
+function go(view, docId) {
+  if (st.view === 'doc' && (view !== 'doc' || docId !== st.docId)) leaveDoc();
+  st.view = view; st.docId = docId || null; st.menu = false; st.bmenu = null; st.stale = false;
+  if (view !== 'launch') st.priv = false;
+  render();
+  if (view === 'launch') setTimeout(() => $('#cmd')?.focus(), 30);
+  if (view === 'talk') setTimeout(() => $('#ask')?.focus(), 30);
+}
+function openDoc(id, focusFirst) {
+  go('doc', id);
+  if (focusFirst) setTimeout(() => { const el = $('#blocks textarea, #blocks .ti, #blocks [data-f="to"]'); el?.focus(); }, 40);
+}
+function runCmd(raw) {
+  const lmm = raw.trim().match(/^(lm|llm)(?:\s+([\s\S]+))?$/i);
+  if (lmm) { if (!env.inApp) { toast('lm は Mac で使えます'); return; } go('talk'); if (lmm[2]) talkSend(lmm[2].trim()); return; }
+  const p = parseCmd(raw);
+  if (p.kind === 'empty') return;
+  if (p.kind === 'partial') return runCmd(p.match);
+  if (p.kind === 'cmd') {
+    if (p.words.includes('lib')) return go('lib');
+    const priv = st.priv || p.words.includes('private');
+    let types = [...new Set(p.words.filter(x => BLOCKS.includes(x)))];
+    if (!canBoard() && types.includes('board')) { toast('board は Mac で'); types = types.filter(t => t !== 'board'); if (!types.length) return; }
+    if (!types.length) { st.priv = true; render(); setTimeout(() => $('#cmd')?.focus(), 20); return; }
+    const d = newDoc(types, priv);
+    st.priv = false; openDoc(d.id, true); return;
+  }
+  if (env.inApp) { go('talk'); talkSend(raw.trim()); return; }
+  const d = newDoc(['memo'], st.priv); d.blocks[0].text = raw.trim(); st.priv = false; touch(d); openDoc(d.id, true);
+}
+function addBlocks(d, types, after) {
+  types = types.filter(t => BLOCKS.includes(t) && (t !== 'board' || canBoard()));
+  if (!types.length) return;
+  const nb = types.map(newBlock); const at = after ? d.blocks.indexOf(after) + 1 : d.blocks.length;
+  d.blocks.splice(at, 0, ...nb); touch(d); render();
+  setTimeout(() => { const s = $(`[data-b="${nb[0].id}"]`); s?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); s?.querySelector('textarea,input:not([type=checkbox])')?.focus(); }, 30);
+}
+
+/* ---------- talk ---------- */
+const SPEC_RE = /```mindnote\s*([\s\S]*?)```/;
+function talkSystem() {
+  const recent = learnSources().sort((a, b) => b.updatedAt - a.updatedAt).slice(0, 8).map(d => '- ' + titleOf(d) + ': ' + d.blocks.map(blockText).join(' ').replace(/\s+/g, ' ').slice(0, 90)).join('\n');
+  return 'あなたはメモアプリ「Mind Note」に住むアシスタントです。日本語で簡潔に答えます。今日は ' + today() + '（' + WD[new Date().getDay()] + '）。\n' +
+    'ユーザーがドキュメント作成を頼んだときだけ、返答の最後に次のブロックを1つ付けます:\n```mindnote\n{"title":"タイトル","blocks":[{"type":"memo","text":"本文"},{"type":"todo","items":["項目"]},{"type":"cal","events":[{"date":"YYYY-MM-DD","text":"予定"}]},{"type":"chat","to":"宛先","text":"送る文"}]}\n```\ntype は memo, todo, cal, chat, pl。必要なものだけ。\n' +
+    (style ? '\nユーザーの文体:\n' + style.profile + '\n' : '') + (recent ? '\n最近のドキュメント:\n' + recent : '');
+}
+function docFromSpec(spec) {
+  const blocks = (Array.isArray(spec.blocks) ? spec.blocks : []).filter(b => b && ['memo', 'todo', 'cal', 'chat', 'pl'].includes(b.type));
+  if (!blocks.length) return null;
+  const d = newDoc([], false); d.title = String(spec.title || '').slice(0, 80); d.kind = blocks[0].type;
+  for (const s of blocks) {
+    const b = newBlock(s.type);
+    if (s.type === 'memo' || s.type === 'pl') b.text = String(s.text || '');
+    if (s.type === 'todo') { b.items = (Array.isArray(s.items) ? s.items : []).map(x => ({ id: nid('i'), text: String(typeof x === 'string' ? x : x?.text || ''), done: false, due: /^\d{4}-\d{2}-\d{2}$/.test(x?.due || '') ? x.due : '' })).filter(x => x.text); if (!b.items.length) b.items = [{ id: nid('i'), text: '', done: false, due: '' }]; }
+    if (s.type === 'cal') b.events = (Array.isArray(s.events) ? s.events : []).filter(e => /^\d{4}-\d{2}-\d{2}$/.test(e?.date || '')).map(e => ({ id: nid('e'), date: e.date, text: String(e.text || '') }));
+    if (s.type === 'chat') { b.to = String(s.to || ''); b.text = String(s.text || ''); }
+    d.blocks.push(b);
+  }
+  touch(d); return d;
+}
+async function talkSend(text) {
+  if (!text) return;
+  st.talk.push({ role: 'user', content: text });
+  const m = { role: 'assistant', content: '', pending: true }; st.talk.push(m);
+  const paint = () => { const box = $('#msgs'); if (box && st.view === 'talk') { box.innerHTML = msgsHtml(); box.scrollTop = box.scrollHeight; } };
+  paint();
+  if (!llm.ok) await llm.check();
+  if (!llm.ok) { m.content = 'Ollama が見つかりません'; m.err = true; m.pending = false; paint(); return; }
+  const hist = st.talk.filter(x => !x.err && x !== m).slice(-12).map(x => ({ role: x.role, content: x.content }));
+  try {
+    const out = await llm.chat([{ role: 'system', content: talkSystem() }, ...hist], t => { m.content = t.replace(/```mindnote[\s\S]*$/, '').trim(); paint(); });
+    m.content = out;
+    const mm = out.match(SPEC_RE);
+    if (mm) { try { const d = docFromSpec(JSON.parse(mm[1])); if (d) m.doc = d.id; } catch {} m.content = out.replace(SPEC_RE, '').trim() || 'つくりました'; }
+  } catch (e) { m.content = e.message; m.err = true; }
+  m.pending = false; LS.set('talk', st.talk.slice(-40)); paint();
+}
+
+/* ---------- chat & prompt ---------- */
+async function genChat(d, b, ask) {
+  if (!llm.ok) await llm.check();
+  if (!llm.ok) { toast('Ollama が見つかりません'); return; }
+  st.gen = b.id; rerenderBlock(d, b);
+  const sys = 'あなたはユーザー本人の代筆者です。ユーザーの文体で、そのまま送れるメッセージの下書きだけを出力します。前置き、説明、引用符は書きません。' +
+    (style ? '\n\nユーザーの文体:\n' + style.profile + (style.samples?.length ? '\n\nユーザーが書いた文の例:\n' + style.samples.map(s => '---\n' + s).join('\n') : '') : '');
+  const user = '宛先: ' + (b.to || '（未指定）') + '\n伝えたいこと: ' + (ask || '（今の下書きを整えて）') + (b.text.trim() ? '\n\n今の下書き:\n' + b.text : '');
+  try {
+    const out = await llm.chat([{ role: 'system', content: sys }, { role: 'user', content: user }], t => { const ta = $(`[data-b="${b.id}"] .bub textarea`); if (ta) { ta.value = t; grow(ta); } });
+    b.text = out; touch(d);
+  } catch (e) { toast('書けませんでした'); }
+  st.gen = null; rerenderBlock(d, b);
+}
+function rerenderBlock(d, b) {
+  const el = $(`[data-b="${b.id}"]`); if (!el) return;
+  el.outerHTML = blockHtml(d, b);
+  for (const t of $$(`[data-b="${b.id}"] textarea.grow`)) grow(t);
+}
+
+/* ---------- events ---------- */
+function ctx(el) { const s = el.closest('[data-b]'); if (!s) return [docs.get(st.docId), null]; return findBlock(s.dataset.b); }
+app.addEventListener('input', e => {
+  const t = e.target;
+  if (t.id === 'cmd') {
+    $('#hint').textContent = hintFor(t.value);
+    const p = parseCmd(t.value); const hi = p.kind === 'partial' ? [p.match] : p.kind === 'cmd' ? p.words : [];
+    for (const c of $$('.chip[data-cmd]')) c.classList.toggle('hi', hi.includes(c.dataset.cmd));
+    return;
+  }
+  if (t.id === 'ask') { t.style.height = 'auto'; t.style.height = Math.min(t.scrollHeight, 150) + 'px'; return; }
+  if (t.id === 'libq') {
+    st.libQ = t.value;
+    if (env.mobile && st.folder === null) { st.folder = ''; render(); const q = $('#libq'); q.focus(); q.setSelectionRange(q.value.length, q.value.length); return; }
+    $('#list').innerHTML = libList(); const h = $('.main .h, .big'); if (h) h.textContent = st.libQ ? '検索' : folderName(st.folder); return;
+  }
+  if (t.id === 'title') { const d = docs.get(st.docId); d.title = t.value; touch(d); return; }
+  if (t.dataset.s) { const k = t.dataset.s; if ((k === 'vault' || k === 'sub' || k === 'repo') && t.type === 'text') { S[k] = t.value.trim(); saveS(); } return; }
+  const f = t.dataset.f; if (!f) return;
+  const [d, b] = ctx(t); if (!d || !b) return;
+  if (t.tagName === 'TEXTAREA' && t.classList.contains('grow')) grow(t);
+  if (f === 'text') { b.text = t.value; touch(d); }
+  else if (f === 'to') { b.to = t.value; touch(d); }
+  else if (f === 'itext') { const it = b.items.find(x => x.id === t.closest('li').dataset.i); if (it) { it.text = t.value; touch(d); } }
+  else if (f === 'card') { const c = b.cards.find(x => x.id === t.closest('.card').dataset.c); if (c) { c.text = t.value; touch(d); } }
+});
+app.addEventListener('change', e => {
+  const t = e.target;
+  if (t.dataset.s) {
+    const k = t.dataset.s;
+    if (k === 'incPriv' || k === 'auto') { S[k] = t.checked; saveS(); if (k === 'auto' && t.checked) autoOrganize(true); return; }
+    if (k === 'model') { S.model = t.value; saveS(); return; }
+    if (k === 'shortcut') { S.shortcut = t.value; saveS(); registerShortcut().then(() => render()); return; }
+    if (k === 'vault' || k === 'sub') for (const d of docs.values()) exportSoon(d);
+    if (k === 'token') { const v = t.value.trim(); if (v && !v.startsWith('••')) { S.token = v; saveS(); resetSync(); syncNow(true); } }
+    if (k === 'repo') { resetSync(); syncNow(true); }
+    return;
+  }
+  const f = t.dataset.f; if (!f) return;
+  const [d, b] = ctx(t); if (!d || !b) return;
+  if (f === 'done') { const it = b.items.find(x => x.id === t.closest('li').dataset.i); if (it) { it.done = t.checked; t.closest('li').classList.toggle('done', it.done); touch(d); } }
+  if (f === 'due') { const it = b.items.find(x => x.id === t.closest('li').dataset.i); if (it) { it.due = t.value; t.classList.toggle('empty', !t.value); touch(d); } }
+  if (f === 'model') { b.model = t.value; touch(d); }
+});
+const SLASH = /^\/([a-z]+)$/;
+document.addEventListener('keydown', e => {
+  const t = e.target;
+  if (e.key === 'Escape') {
+    if (st.menu || st.bmenu) { st.menu = false; st.bmenu = null; render(); return; }
+    e.preventDefault();
+    if (env.inApp) hideWin(); else if (st.view !== 'lib') go('lib');
+    return;
+  }
+  if (ime(e)) return;
+  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'l' && st.view !== 'setup') { e.preventDefault(); go('lib'); return; }
+  if (env.inApp && (e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'w') { e.preventDefault(); hideWin(); return; }
+  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'n' && st.view !== 'setup') { e.preventDefault(); go('launch'); return; }
+  if (t.id === 'cmd') {
+    if (e.key === 'Tab') { e.preventDefault(); const p = parseCmd(t.value); if (p.kind === 'partial') { t.value = NAME[p.match]; t.dispatchEvent(new Event('input', { bubbles: true })); } return; }
+    if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); runCmd(t.value); }
+    return;
+  }
+  if (t.id === 'ask' && e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); const v = t.value.trim(); if (v) { t.value = ''; talkSend(v); } return; }
+  if (t.id === 'title' && e.key === 'Enter') { e.preventDefault(); $('#blocks textarea, #blocks .ti')?.focus(); return; }
+  const f = t.dataset.f; if (!f) return;
+  const [d, b] = ctx(t); if (!d || !b) return;
+  if (f === 'text' && b.type === 'memo' && e.key === 'Enter') {
+    const v = t.value, pos = t.selectionStart; const ls = v.lastIndexOf('\n', pos - 1) + 1; const line = v.slice(ls, pos).trim().toLowerCase();
+    const m = line.match(SLASH); const k = m && ALIAS[m[1]];
+    if (k && BLOCKS.includes(k)) { e.preventDefault(); b.text = (v.slice(0, ls) + v.slice(pos)).replace(/\n$/, ''); t.value = b.text; addBlocks(d, [k], b); return; }
+  }
+  if (f === 'itext') {
+    const li = t.closest('li'); const idx = b.items.findIndex(x => x.id === li.dataset.i);
+    if (e.key === 'Enter') { e.preventDefault(); if (!t.value.trim() && idx === b.items.length - 1 && b.items.length > 1) { b.items.splice(idx, 1); touch(d); rerenderBlock(d, b); return; } const it = { id: nid('i'), text: '', done: false, due: '' }; b.items.splice(idx + 1, 0, it); touch(d); rerenderBlock(d, b); $(`li[data-i="${it.id}"] .ti`)?.focus(); }
+    if (e.key === 'Backspace' && !t.value && b.items.length > 1) { e.preventDefault(); const prev = b.items[idx - 1]; b.items.splice(idx, 1); touch(d); rerenderBlock(d, b); const el = prev ? $(`li[data-i="${prev.id}"] .ti`) : $(`[data-b="${b.id}"] .ti`); if (el) { el.focus(); el.setSelectionRange(el.value.length, el.value.length); } }
+    return;
+  }
+  if (f === 'inew' && e.key === 'Enter') { e.preventDefault(); const v = t.value.trim(); if (!v) return; const blank = b.items.length === 1 && !b.items[0].text; const it = { id: nid('i'), text: v, done: false, due: '' }; if (blank) b.items = [it]; else b.items.push(it); touch(d); rerenderBlock(d, b); $(`[data-b="${b.id}"] [data-f="inew"]`)?.focus(); return; }
+  if (f === 'calnew' && e.key === 'Enter') { e.preventDefault(); const v = t.value.trim(); if (!v) return; b.events.push({ id: nid('e'), date: st.cal[b.id].sel, text: v }); touch(d); rerenderBlock(d, b); $(`[data-b="${b.id}"] [data-f="calnew"]`)?.focus(); return; }
+  if (f === 'ask' && e.key === 'Enter') { e.preventDefault(); genChat(d, b, t.value.trim()); return; }
+  if (f === 'card' && e.key === 'Backspace' && !t.value) { e.preventDefault(); b.cards = b.cards.filter(c => c.id !== t.closest('.card').dataset.c); touch(d); rerenderBlock(d, b); return; }
+  if (f === 'text' && b.type === 'pl' && e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); sendPl(d, b); }
+});
+app.addEventListener('focusout', () => {
+  if (st.stale) setTimeout(() => { if (st.stale && !focusedIn()) { st.stale = false; render(); } }, 200);
+});
+app.addEventListener('click', async e => {
+  const t = e.target;
+  const open = t.closest('[data-open]'); if (open) { openDoc(open.dataset.open); return; }
+  const cmd = t.closest('[data-cmd]'); if (cmd) { runCmd(cmd.dataset.cmd); return; }
+  const fl = t.closest('[data-folder]'); if (fl) { st.folder = fl.dataset.folder; st.libQ = ''; render(); return; }
+  const ad = t.closest('[data-add]'); if (ad) { addBlocks(docs.get(st.docId), [ad.dataset.add]); return; }
+  const a = t.closest('[data-act]');
+  if (!a) { if ((st.menu || st.bmenu) && !t.closest('.pop')) { st.menu = false; st.bmenu = null; render(); } return; }
+  const act = a.dataset.act; const [d, b] = ctx(a);
+  if (act !== 'menu' && act !== 'bmenu' && (st.menu || st.bmenu) && !a.closest('.pop')) { st.menu = false; st.bmenu = null; }
+  switch (act) {
+    case 'hide': hideWin(); break;
+    case 'lib': if (env.mobile && st.view === 'doc' && st.folder === null) st.folder = ''; go('lib'); break;
+    case 'folders': st.folder = null; st.libQ = ''; render(); break;
+    case 'launch': case 'new': go('launch'); break;
+    case 'settings': go('settings'); if (env.full) llm.check().then(() => { if (st.view === 'settings') render(); }); break;
+    case 'priv': d.private = !d.private; touch(d); render(); break;
+    case 'menu': st.menu = !st.menu; st.bmenu = null; render(); break;
+    case 'bmenu': st.bmenu = st.bmenu === b.id ? null : b.id; st.menu = false; render(); break;
+    case 'up': case 'down': { const i = d.blocks.indexOf(b), j = act === 'up' ? i - 1 : i + 1; [d.blocks[i], d.blocks[j]] = [d.blocks[j], d.blocks[i]]; st.bmenu = null; touch(d); render(); break; }
+    case 'delblk': {
+      st.bmenu = null; const keep = clone(d.blocks); d.blocks = d.blocks.filter(x => x !== b);
+      if (!d.blocks.length) d.blocks.push(newBlock('memo'));
+      touch(d); render();
+      if (blockText(b).trim()) toast('削除しました', { label: '取り消す', fn: () => { d.blocks = keep; touch(d); render(); } });
+      break;
+    }
+    case 'deldoc': {
+      const keep = d; docs.delete(d.id); go('lib');
+      toast(titleOf(keep), { label: '取り消す', fn: () => { docs.set(keep.id, keep); if (st.view === 'lib') render(); } });
+      setTimeout(() => { if (!docs.has(keep.id)) { docs.set(keep.id, keep); commitDelete(keep.id); } }, 6200);
+      break;
+    }
+    case 'copymd': render(); navigator.clipboard?.writeText(mdOf(d)).then(() => toast('コピーしました'), () => toast('コピーできません')); break;
+    case 'obsopen': render(); if (!paths[d.id]) await exportDoc(d.id).catch(() => {}); if (paths[d.id]) env.desk.shell.openPath(paths[d.id]).catch(() => toast('開けません')); break;
+    case 'organize': render(); d.oh = ''; for (const x of d.blocks) x.mdh = ''; toast('整理しています…'); orgLast = 0; await autoOrganize(true); toast(fullPath(d).replace(/\//g, ' › ')); break;
+    case 'orgall': for (const x of docs.values()) { x.oh = ''; } orgLast = 0; toast('整理しています…'); await autoOrganize(true); toast('整理しました'); break;
+    case 'copy': navigator.clipboard?.writeText(b.text || '').then(() => toast('コピーしました'), () => toast('コピーできません')); break;
+    case 'sent': b.sent = !b.sent; touch(d); rerenderBlock(d, b); break;
+    case 'gen': genChat(d, b, a.closest('.blk').querySelector('[data-f="ask"]').value.trim()); break;
+    case 'plused': b.used = !b.used; touch(d); rerenderBlock(d, b); break;
+    case 'docedit': case 'docview': st.prev[b.id] = act === 'docview'; rerenderBlock(d, b); if (act === 'docedit') $(`[data-b="${b.id}"] textarea`)?.focus(); break;
+    case 'syncnow': syncLine('同期中…'); await syncNow(true); break;
+    case 'connect': {
+      const repo = ($('#su-repo')?.value || '').trim(), token = ($('#su-token')?.value || '').trim();
+      if (!/^[\w.-]+\/[\w.-]+$/.test(repo) || !token) { toast('リポジトリとトークンを入れてください'); break; }
+      const old = [S.repo, S.token]; S.repo = repo; S.token = token; resetSync();
+      try { await ensureBranch(); saveS(); go(env.inApp ? 'launch' : 'lib'); syncNow(true); }
+      catch (e) { toast(ghError(e)); [S.repo, S.token] = old; }
+      break;
+    }
+    case 'calprev': case 'calnext': { const cv = st.cal[b.id]; const [y, m] = cv.m.split('-').map(Number); cv.m = ymd(new Date(y, m - 1 + (act === 'calnext' ? 1 : -1), 1)).slice(0, 7); rerenderBlock(d, b); break; }
+    case 'calday': { const cv = st.cal[b.id]; cv.sel = a.dataset.date; cv.m = cv.sel.slice(0, 7); rerenderBlock(d, b); break; }
+    case 'calrm': b.events = b.events.filter(x => x.id !== a.dataset.e); touch(d); rerenderBlock(d, b); break;
+    case 'addcard': { const bd = a.closest('[data-board]').getBoundingClientRect(); addCard(d, b, bd.width / 2 - 105 - b.ox + (Math.random() * 60 - 30), bd.height / 2 - 60 - b.oy + (Math.random() * 60 - 30)); break; }
+    case 'talksend': { const el = $('#ask'); const v = el.value.trim(); if (v) { el.value = ''; talkSend(v); } break; }
+    case 'talkclear': st.talk = []; LS.set('talk', []); render(); break;
+    case 'talksave': {
+      if (!st.talk.length) break;
+      const nd = newDoc(['memo'], false);
+      nd.blocks[0].text = st.talk.filter(m => !m.err).map(m => (m.role === 'user' ? '> ' : '') + m.content).join('\n\n'); touch(nd); openDoc(nd.id); break;
+    }
+    case 'skipsetup': LS.set('setupSkip', true); go(env.inApp ? 'launch' : 'lib'); break;
+    case 'learn': learn(true); break;
+    case 'unlearn': style = null; LS.set('style', null); render(); break;
+    case 'exportall': { let n = 0; for (const x of docs.values()) { if (await exportDoc(x.id).catch(() => false)) n++; } toast(n + ' 件'); break; }
+    case 'openvault': { const dir = rootDir(); await env.desk.fs.mkdir(dir, { recursive: true }).catch(() => {}); env.desk.shell.openPath(dir).catch(() => toast('開けません')); break; }
+  }
+});
+
+/* board: drag, pan, add */
+let drag = null;
+function addCard(d, b, x, y) {
+  const c = { id: nid('c'), x: Math.round(x), y: Math.round(y), text: '', color: CARDC[b.cards.length % CARDC.length] };
+  b.cards.push(c); touch(d); rerenderBlock(d, b);
+  $(`[data-c="${c.id}"] textarea`)?.focus();
+}
+app.addEventListener('pointerdown', e => {
+  const bd = e.target.closest('[data-board]'); if (!bd) return;
+  const grip = e.target.closest('.grip');
+  const [d, b] = ctx(bd);
+  if (grip) {
+    const el = grip.closest('.card'); const c = b.cards.find(x => x.id === el.dataset.c);
+    drag = { k: 'card', el, c, d, b, sx: e.clientX, sy: e.clientY, x: c.x, y: c.y, moved: false };
+    el.style.zIndex = 9; grip.setPointerCapture(e.pointerId); e.preventDefault(); return;
+  }
+  if (e.target === bd || e.target.classList.contains('bempty')) {
+    drag = { k: 'pan', bd, d, b, sx: e.clientX, sy: e.clientY, x: b.ox, y: b.oy, moved: false };
+    bd.setPointerCapture(e.pointerId);
+  }
+});
+app.addEventListener('pointermove', e => {
+  if (!drag) return;
+  const dx = e.clientX - drag.sx, dy = e.clientY - drag.sy;
+  if (Math.abs(dx) + Math.abs(dy) > 3) drag.moved = true;
+  if (drag.k === 'card') { drag.c.x = Math.round(drag.x + dx); drag.c.y = Math.round(drag.y + dy); drag.el.style.left = drag.c.x + 'px'; drag.el.style.top = drag.c.y + 'px'; }
+  else { drag.b.ox = Math.round(drag.x + dx); drag.b.oy = Math.round(drag.y + dy); drag.bd.querySelector('.plane').style.transform = `translate(${drag.b.ox}px,${drag.b.oy}px)`; drag.bd.style.backgroundPosition = `${drag.b.ox}px ${drag.b.oy}px`; }
+});
+const endDrag = () => {
+  if (!drag) return; const g = drag; drag = null;
+  if (g.k === 'card') {
+    g.el.style.zIndex = '';
+    if (!g.moved) { g.c.color = CARDC[(CARDC.indexOf(g.c.color) + 1) % CARDC.length]; g.el.style.setProperty('--cc', g.c.color); }
+    g.b.cards.splice(g.b.cards.indexOf(g.c), 1); g.b.cards.push(g.c);
+    touch(g.d);
+  } else if (g.moved) touch(g.d);
+};
+app.addEventListener('pointerup', endDrag);
+app.addEventListener('pointercancel', endDrag);
+app.addEventListener('dblclick', e => {
+  const bd = e.target.closest('[data-board]'); if (!bd || e.target.closest('.card') || e.target.closest('.btool')) return;
+  const [d, b] = ctx(bd); const r = bd.getBoundingClientRect();
+  addCard(d, b, e.clientX - r.left - b.ox - 105, e.clientY - r.top - b.oy - 20);
+});
+
+const MARK = [["r", 380.0, 313.8, 276.1, 28.6, "w"], ["r", 300.8, 373.2, 442.2, 28.6, "w"], ["r", 250.2, 432.6, 292.2, 28.6, "y"], ["r", 562.4, 432.6, 219.1, 28.6, "w"], ["r", 234.8, 492.0, 555.5, 28.6, "w"], ["r", 241.4, 551.4, 529.1, 28.6, "w"], ["r", 266.7, 610.8, 464.2, 28.6, "w"], ["r", 556.0, 670.2, 162.8, 28.6, "w"], ["c", 637.4, 743.9, 17.7, "w"]];
+function drawMark(x, k, fill) {
+  for (const m of MARK) {
+    x.fillStyle = fill || (m[m.length - 1] === 'y' ? '#ffbf1a' : 'rgba(255,255,255,.9)'); x.beginPath();
+    if (m[0] === 'r') x.roundRect(m[1] * k, m[2] * k, m[3] * k, m[4] * k, m[4] * k / 2); else x.arc(m[1] * k, m[2] * k, m[3] * k, 0, Math.PI * 2);
+    x.fill();
+  }
+}
+/* ---------- Mac app (Tauri) ---------- */
+function iconCanvas(size) {
+  const c = document.createElement('canvas'); c.width = c.height = size; const x = c.getContext('2d'); const k = size / 1024;
+  x.fillStyle = '#141417'; x.beginPath(); x.roundRect(100 * k, 100 * k, 824 * k, 824 * k, 186 * k); x.fill();
+  drawMark(x, k);
+  return c;
+}
+function winSize() {
+  const v = st.view;
+  if (v === 'doc') { const d = docs.get(st.docId); const ts = d ? d.blocks.map(b => b.type) : []; return ts.includes('board') ? [1240, 820] : ts.includes('doc') ? [780, 880] : ts.includes('cal') ? [640, 820] : [620, 720]; }
+  return { launch: [340, 340], talk: [460, 620], lib: [900, 640], settings: [520, 700], setup: [400, 560] }[v] || [620, 720];
+}
+async function fitWindow(force) {
+  if (!env.inApp) return;
+  const [w, h] = winSize(); const key = w + 'x' + h;
+  if (!force && key === env.lastKey) return; env.lastKey = key;
+  inv('win_resize', { width: w, height: h }).catch(() => {});
+}
+async function hideWin() {
+  if (!env.inApp) return;
+  if (st.view === 'doc') leaveDoc();
+  flushAll().catch(() => {});
+  inv('win_hide').catch(() => {});
+}
+async function registerShortcut() {
+  if (!env.inApp) return;
+  try { env.shortcutOK = await inv('set_shortcut', { accel: S.shortcut }); }
+  catch (e) { env.shortcutOK = false; toast('そのショートカットは使えません'); }
+}
+async function findVault() {
+  if (S.vault || !env.full) return;
+  try {
+    const home = await inv('home_dir');
+    const j = JSON.parse(await inv('fs_read', { path: home + '/Library/Application Support/obsidian/obsidian.json' }));
+    const vs = Object.values(j.vaults || {}).sort((a, b) => (b.open ? 1 : 0) - (a.open ? 1 : 0) || (b.ts || 0) - (a.ts || 0));
+    if (vs[0] && vs[0].path) { S.vault = vs[0].path; saveS(); }
+  } catch {}
+  if (!S.vault) { S.vault = '~/Documents'; S.sub = 'Mind Note'; saveS(); }
+  for (const d of docs.values()) exportSoon(d);
+}
+async function macInit() {
+  document.body.classList.add('desk');
+  env.platform = 'darwin';
+  const ev = TA.event;
+  ev.listen('summon', () => {
+    if (st.view === 'doc') leaveDoc();
+    st.view = 'launch'; st.docId = null; st.priv = false; st.menu = false; st.bmenu = null;
+    env.lastKey = '340x340'; render();
+    setTimeout(() => $('#cmd')?.focus(), 30);
+    syncNow();
+  });
+  ev.listen('hide-request', () => hideWin());
+  ev.listen('tray', e => {
+    const id = e.payload;
+    if (st.view === 'doc') leaveDoc();
+    st.docId = null; st.menu = false;
+    if (id === 'new') { st.view = 'launch'; env.lastKey = '340x340'; render(); setTimeout(() => $('#cmd')?.focus(), 30); }
+    else { st.view = id === 'settings' ? 'settings' : 'lib'; if (st.folder === null) st.folder = ''; render(); fitWindow(true); }
+    syncNow();
+  });
+  await registerShortcut();
+  findVault();
+  llm.check().then(ok => { if (ok && (!style || Date.now() - (style.at || 0) > 24 * 3600e3)) learn(false); });
+}
+W.addEventListener('blur', () => {
+  if (env.inApp && st.view === 'launch' && !($('#cmd')?.value || '').trim()) setTimeout(() => { if (!document.hasFocus() && st.view === 'launch') inv('win_hide').catch(() => {}); }, 150);
+});
+let lastMob = isMobile();
+W.addEventListener('resize', debounce(() => { const m = isMobile(); if (m !== lastMob) { lastMob = m; render(); } }, 200));
+W.addEventListener('pagehide', () => { flushAll(); });
+W.addEventListener('focus', () => syncNow());
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') syncNow(); else flushAll(); });
+W.addEventListener('online', () => syncNow());
+setInterval(() => { if (document.visibilityState === 'visible') syncNow(); }, 45000);
+setInterval(() => autoOrganize(false), 60000);
+document.addEventListener('scroll', e => { const f = $('.float'); if (!f) return; const el = e.target === document ? document.scrollingElement : e.target; if (el && (el.id === 'blocks' || el === document.scrollingElement)) f.classList.toggle('edge', el.scrollTop > 6); }, true);
+new MutationObserver(() => { for (const el of $$('.drag, .drag > .sp, .drag > b, .drag > .h')) if (!el.hasAttribute('data-tauri-drag-region')) el.setAttribute('data-tauri-drag-region', ''); }).observe(app, { childList: true, subtree: true });
+
+/* ---------- boot ---------- */
+function setPageIcons() {
+  try {
+    const url = iconCanvas(180).toDataURL('image/png');
+    const l = document.createElement('link'); l.rel = 'icon'; l.href = url; document.head.appendChild(l);
+  } catch {}
+}
+function boot() {
+  setPageIcons();
+  env.mobile = isMobile();
+  st.folder = env.mobile ? null : '';
+  st.view = (!S.token && !LS.get('setupSkip', false)) ? 'setup' : (env.inApp ? 'launch' : 'lib');
+  render();
+  if (env.inApp) macInit();
+  else if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
+  syncLine(GH.ok() ? '同期中…' : 'この端末だけ', GH.ok() ? undefined : null);
+  syncNow();
+}
+boot();
+}
+</script>
+</body>
+</html>

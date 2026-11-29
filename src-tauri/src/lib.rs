@@ -1,0 +1,312 @@
+//! Mind Note — native shell around the web app in `web/`.
+//! The window floats near the cursor, the tray item lives in the menu bar,
+//! and these commands give the page files, a global shortcut and the local LLM (Ollama).
+
+use std::io::{BufRead, BufReader};
+use std::path::PathBuf;
+use std::sync::Mutex;
+use std::time::Duration;
+
+use tauri::image::Image;
+use tauri::ipc::Channel;
+use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
+use tauri::tray::TrayIconBuilder;
+use tauri::{AppHandle, Emitter, LogicalSize, Manager, PhysicalPosition, WebviewWindow};
+use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
+
+const DEFAULT_SHORTCUT: &str = "Control+Shift+A";
+const OLLAMA: &str = "http://127.0.0.1:11434";
+
+struct CurrentShortcut(Mutex<Option<String>>);
+
+fn home() -> PathBuf {
+    std::env::var_os("HOME").map(PathBuf::from).unwrap_or_else(|| PathBuf::from("/"))
+}
+
+fn expand(p: &str) -> PathBuf {
+    if p == "~" {
+        home()
+    } else if let Some(rest) = p.strip_prefix("~/") {
+        home().join(rest)
+    } else if p.starts_with('/') {
+        PathBuf::from(p)
+    } else {
+        home().join(p)
+    }
+}
+
+fn main_window(app: &AppHandle) -> Option<WebviewWindow> {
+    app.get_webview_window("main")
+}
+
+/// Keep a physical rectangle inside a monitor, with a margin and room for the menu bar.
+fn clamp_into(x: i32, y: i32, w: i32, h: i32, mon: &tauri::Monitor) -> (i32, i32) {
+    let s = mon.scale_factor();
+    let mp = mon.position();
+    let ms = mon.size();
+    let margin = (8.0 * s) as i32;
+    let top = (32.0 * s) as i32;
+    let lo_x = mp.x + margin;
+    let hi_x = (mp.x + ms.width as i32 - w - margin).max(lo_x);
+    let lo_y = mp.y + top;
+    let hi_y = (mp.y + ms.height as i32 - h - margin).max(lo_y);
+    (x.max(lo_x).min(hi_x), y.max(lo_y).min(hi_y))
+}
+
+fn place_near_cursor(app: &AppHandle, w: &WebviewWindow, width: f64, height: f64) {
+    let _ = w.set_size(LogicalSize::new(width, height));
+    let cursor = app.cursor_position().ok();
+    let monitor = cursor
+        .and_then(|c| app.monitor_from_point(c.x, c.y).ok().flatten())
+        .or_else(|| w.current_monitor().ok().flatten());
+    match (cursor, monitor) {
+        (Some(c), Some(m)) => {
+            let s = m.scale_factor();
+            let pw = (width * s) as i32;
+            let ph = (height * s) as i32;
+            let off = (30.0 * s) as i32;
+            let (x, y) = clamp_into(c.x as i32 - off, c.y as i32 - off, pw, ph, &m);
+            let _ = w.set_position(PhysicalPosition::new(x, y));
+        }
+        _ => {
+            let _ = w.center();
+        }
+    }
+}
+
+/// The global shortcut: open the launcher by the cursor, or put the window away.
+fn summon(app: &AppHandle) {
+    if let Some(w) = main_window(app) {
+        let visible = w.is_visible().unwrap_or(false);
+        let focused = w.is_focused().unwrap_or(false);
+        if visible && focused {
+            // let the page save what is open, then it calls win_hide
+            let _ = w.emit("hide-request", ());
+            return;
+        }
+        place_near_cursor(app, &w, 340.0, 340.0);
+        let _ = w.show();
+        let _ = w.set_focus();
+        let _ = w.emit("summon", ());
+    }
+}
+
+#[tauri::command]
+fn win_hide(app: AppHandle) {
+    if let Some(w) = main_window(&app) {
+        let _ = w.hide();
+    }
+}
+
+#[tauri::command]
+fn win_show(app: AppHandle) {
+    if let Some(w) = main_window(&app) {
+        let _ = w.show();
+        let _ = w.set_focus();
+    }
+}
+
+/// Resize, keeping the top-left corner where it is unless the window would leave the screen.
+#[tauri::command]
+fn win_resize(app: AppHandle, width: f64, height: f64) {
+    let Some(w) = main_window(&app) else { return };
+    let mon = w.current_monitor().ok().flatten();
+    let (mut width, mut height) = (width, height);
+    if let Some(m) = &mon {
+        let s = m.scale_factor();
+        let ms = m.size();
+        width = width.min(ms.width as f64 / s - 16.0);
+        height = height.min(ms.height as f64 / s - 48.0);
+    }
+    let _ = w.set_size(LogicalSize::new(width, height));
+    if let (Some(m), Ok(pos)) = (mon, w.outer_position()) {
+        let s = m.scale_factor();
+        let (x, y) = clamp_into(pos.x, pos.y, (width * s) as i32, (height * s) as i32, &m);
+        let _ = w.set_position(PhysicalPosition::new(x, y));
+    }
+}
+
+#[tauri::command]
+fn set_shortcut(app: AppHandle, accel: String, state: tauri::State<CurrentShortcut>) -> Result<bool, String> {
+    let gs = app.global_shortcut();
+    let previous = state.0.lock().map_err(|e| e.to_string())?.clone();
+    let _ = gs.unregister_all();
+    match gs.register(accel.as_str()) {
+        Ok(_) => {
+            *state.0.lock().map_err(|e| e.to_string())? = Some(accel);
+            Ok(true)
+        }
+        Err(e) => {
+            if let Some(p) = previous {
+                let _ = gs.register(p.as_str());
+            }
+            Err(e.to_string())
+        }
+    }
+}
+
+#[tauri::command]
+fn home_dir() -> String {
+    home().to_string_lossy().to_string()
+}
+
+#[tauri::command]
+fn fs_mkdir(path: String) -> Result<(), String> {
+    std::fs::create_dir_all(expand(&path)).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn fs_write(path: String, data: String) -> Result<(), String> {
+    let p = expand(&path);
+    if let Some(parent) = p.parent() {
+        std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+    }
+    std::fs::write(p, data).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn fs_read(path: String) -> Result<String, String> {
+    std::fs::read_to_string(expand(&path)).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn fs_exists(path: String) -> bool {
+    expand(&path).exists()
+}
+
+#[tauri::command]
+fn fs_rename(from: String, to: String) -> Result<(), String> {
+    let to = expand(&to);
+    if let Some(parent) = to.parent() {
+        std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+    }
+    std::fs::rename(expand(&from), to).map_err(|e| e.to_string())
+}
+
+/// Move a file to the Trash rather than deleting it.
+#[tauri::command]
+fn fs_trash(path: String) -> Result<(), String> {
+    let p = expand(&path);
+    if !p.exists() {
+        return Ok(());
+    }
+    let trash = home().join(".Trash");
+    let name = p.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_else(|| "item".into());
+    let mut dest = trash.join(&name);
+    let mut i = 1;
+    while dest.exists() {
+        dest = trash.join(format!("{} {}", i, name));
+        i += 1;
+    }
+    std::fs::rename(&p, dest).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn open_path(path: String) -> Result<(), String> {
+    std::process::Command::new("open").arg(expand(&path)).spawn().map(|_| ()).map_err(|e| e.to_string())
+}
+
+/// Models installed in Ollama, as Ollama's own JSON.
+#[tauri::command]
+async fn llm_tags() -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(|| {
+        ureq::get(&format!("{OLLAMA}/api/tags"))
+            .timeout(Duration::from_secs(3))
+            .call()
+            .map_err(|e| e.to_string())?
+            .into_string()
+            .map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// Stream a chat from Ollama: every NDJSON line goes to the page through the channel.
+#[tauri::command]
+async fn llm_chat(body: String, on_event: Channel<String>) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let resp = ureq::post(&format!("{OLLAMA}/api/chat"))
+            .set("Content-Type", "application/json")
+            .timeout(Duration::from_secs(600))
+            .send_string(&body)
+            .map_err(|e| e.to_string())?;
+        let reader = BufReader::new(resp.into_reader());
+        for line in reader.lines() {
+            let line = line.map_err(|e| e.to_string())?;
+            if !line.trim().is_empty() {
+                on_event.send(line).map_err(|e| e.to_string())?;
+            }
+        }
+        Ok(())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+pub fn run() {
+    tauri::Builder::default()
+        .plugin(
+            tauri_plugin_global_shortcut::Builder::new()
+                .with_handler(|app, _shortcut, event| {
+                    if event.state() == ShortcutState::Pressed {
+                        summon(app);
+                    }
+                })
+                .build(),
+        )
+        .manage(CurrentShortcut(Mutex::new(None)))
+        .setup(|app| {
+            #[cfg(target_os = "macos")]
+            app.set_activation_policy(tauri::ActivationPolicy::Accessory);
+
+            let handle = app.handle().clone();
+            if handle.global_shortcut().register(DEFAULT_SHORTCUT).is_ok() {
+                if let Ok(mut cur) = app.state::<CurrentShortcut>().0.lock() {
+                    *cur = Some(DEFAULT_SHORTCUT.to_string());
+                }
+            }
+
+            let new_i = MenuItem::with_id(app, "new", "新規", true, None::<&str>)?;
+            let lib_i = MenuItem::with_id(app, "lib", "ライブラリ", true, None::<&str>)?;
+            let set_i = MenuItem::with_id(app, "settings", "設定…", true, None::<&str>)?;
+            let quit_i = MenuItem::with_id(app, "quit", "Mind Note を終了", true, None::<&str>)?;
+            let sep = PredefinedMenuItem::separator(app)?;
+            let menu = Menu::with_items(app, &[&new_i, &lib_i, &sep, &set_i, &quit_i])?;
+            TrayIconBuilder::with_id("main")
+                .icon_templated(Image::from_bytes(include_bytes!("../icons/tray.png"))?)
+                .tooltip("Mind Note")
+                .menu(&menu)
+                .on_menu_event(|app, event| {
+                    let id = event.id().as_ref().to_string();
+                    if id == "quit" {
+                        app.exit(0);
+                        return;
+                    }
+                    if let Some(w) = main_window(app) {
+                        if id == "new" {
+                            place_near_cursor(app, &w, 340.0, 340.0);
+                        } else {
+                            let _ = w.center();
+                        }
+                        let _ = w.show();
+                        let _ = w.set_focus();
+                        let _ = w.emit("tray", id);
+                    }
+                })
+                .build(app)?;
+
+            // first launch: show the window in the middle of the screen
+            if let Some(w) = main_window(&handle) {
+                let _ = w.center();
+                let _ = w.show();
+                let _ = w.set_focus();
+            }
+            Ok(())
+        })
+        .invoke_handler(tauri::generate_handler![
+            win_hide, win_show, win_resize, set_shortcut, home_dir, fs_mkdir, fs_write, fs_read, fs_exists,
+            fs_rename, fs_trash, open_path, llm_tags, llm_chat
+        ])
+        .run(tauri::generate_context!())
+        .expect("error while running Mind Note");
+}

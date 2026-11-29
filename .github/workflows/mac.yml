@@ -1,0 +1,41 @@
+name: Mac app
+
+on:
+  push:
+    branches: [main]
+    paths: ["web/**", "src-tauri/**", "scripts/**", "package.json", ".github/workflows/mac.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin,x86_64-apple-darwin
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+      - run: npm install
+      - run: npx tauri build --target universal-apple-darwin --bundles app
+      - name: Pack the zip
+        run: |
+          APP="src-tauri/target/universal-apple-darwin/release/bundle/macos/Mind Note.app"
+          mkdir -p "dist/MindNote"
+          ditto "$APP" "dist/MindNote/Mind Note.app"
+          cp scripts/install.sh dist/MindNote/install.sh
+          chmod +x dist/MindNote/install.sh
+          cd dist && ditto -c -k --sequesterRsrc --keepParent MindNote MindNote-mac.zip
+      - name: Publish a release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="build-${{ github.run_number }}"
+          gh release create "$TAG" dist/MindNote-mac.zip --target "${{ github.sha }}" --title "Mind Note (Mac) #${{ github.run_number }}" --notes "Mac 用の Mind Note。展開して install.sh を実行してください。" --latest
