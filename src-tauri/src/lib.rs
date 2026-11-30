@@ -257,27 +257,50 @@ function saveData(b64, ext) {
   }
   return name;
 }
+const stats = { inline: 0, saved: 0, holes: 0, failed: 0, errors: [] };
+const oops = e => { const m = String(e && e.message || e); if (stats.errors.length < 4 && stats.errors.indexOf(m) < 0) stats.errors.push(m); };
+// 1. pictures written into the HTML as data: URIs → files, named after their content
 function pictures(body) {
-  return body.replace(/<img\b[^>]*?src\s*=\s*["']data:image\/([a-z0-9.+-]+);base64,([^"']+)["'][^>]*>/gi, (m, t, b) => {
+  return body.replace(/<img\b[^>]*?src\s*=\s*["']\s*data:image\/([a-z0-9.+-]+)\s*;\s*base64\s*,([^"']+)["'][^>]*>/gi, (m, t, b) => {
     const ext = t.toLowerCase().replace('jpeg', 'jpg').replace('svg+xml', 'svg').replace(/[^a-z0-9]/g, '');
-    const n = saveData(b.replace(/\s+/g, ''), ext);
-    return n ? '<img src="mnimg:' + n + '">' : '<span>［画像］</span>';
-  }).replace(/<img\b[^>]*>/gi, '<span>［画像］</span>').replace(/<object[\s\S]*?<\/object>/gi, '');
+    let n = null; try { n = saveData(b.replace(/\s+/g, ''), ext); } catch (e) { oops(e); }
+    if (n) { stats.inline++; return '<img src="mnimg:' + n + '">'; }
+    stats.failed++; return '<span>［画像］</span>';
+  });
 }
-// attachments that are not inside the HTML: pictures are saved with Notes' own "save", other files are named
-function attachments(note, body) {
-  let list = [];
-  try { list = note.attachments(); } catch (e) { return body; }
-  for (const a of list) {
-    let nm = ''; try { nm = a.name() || ''; } catch (e) {}
-    const m = nm.match(IMG);
-    if (!m) { if (nm) body += '<div>［添付: ' + escH(nm) + '］</div>'; continue; }
-    let id = nm; try { id = a.id(); } catch (e) {}
-    const name = 'att-' + h32(String(id)) + '.' + m[1].toLowerCase().replace('jpeg', 'jpg');
-    const path = DIR + '/' + name;
-    try { if (!fm.fileExistsAtPath(path)) app.save(a, { in: Path(path) }); } catch (e) {}
-    body += fm.fileExistsAtPath(path) ? '<div><img src="mnimg:' + name + '"></div>' : '<div>［画像: ' + escH(nm) + '］</div>';
+// 2. pictures Notes keeps as attachments (the HTML only holds a placeholder): saved with Notes' own "save"
+function saveAtt(a) {
+  let nm = '', id = '', url = '';
+  try { nm = a.name() || ''; } catch (e) {}
+  try { id = a.id(); } catch (e) { id = nm; }
+  try { url = a.url() || ''; } catch (e) {}
+  if (url && !nm.match(/\.[a-z0-9]{2,5}$/i)) return { html: '<div><a href="' + escH(url) + '">' + escH(nm || url) + '</a></div>' };
+  const ext = ((nm.match(/\.([a-z0-9]{2,5})$/i) || [])[1] || '').toLowerCase();
+  if (ext && !IMG.test(nm)) return { html: '<div>［添付: ' + escH(nm) + '］</div>' };
+  const name = 'att-' + h32(String(id)) + (ext ? '.' + ext.replace('jpeg', 'jpg') : '');
+  const path = DIR + '/' + name;
+  if (!fm.fileExistsAtPath(path)) {
+    try { app.save(a, { in: Path(path) }); } catch (e) { oops(e); try { a.save({ in: Path(path) }); } catch (e2) { oops(e2); } }
   }
+  if (fm.fileExistsAtPath(path)) { stats.saved++; return { html: '<div><img src="mnimg:' + name + '"></div>' }; }
+  stats.failed++; return { html: '<div>［画像' + (nm ? ': ' + escH(nm) : '') + '］</div>' };
+}
+function withPictures(note, body, attCount) {
+  const before = stats.inline;
+  body = pictures(body);
+  const inline = stats.inline > before;
+  // what is left of images / objects are placeholders for attachments, in the order they appear
+  const holes = [];
+  body = body.replace(/<img\b(?![^>]*mnimg:)[^>]*>|<object\b[\s\S]*?<\/object>|<object\b[^>]*\/>|<attachment\b[^>]*>(?:[\s\S]*?<\/attachment>)?/gi, m => { holes.push(m); return '\u0001' + (holes.length - 1) + '\u0001'; });
+  stats.holes += holes.length;
+  let saved = [];
+  if (!inline && (holes.length || attCount)) {
+    let list = []; try { list = note.attachments(); } catch (e) { oops(e); }
+    saved = list.map(saveAtt);
+  }
+  let k = 0;
+  body = body.replace(/\u0001(\d+)\u0001/g, () => k < saved.length ? saved[k++].html : '<span>［画像］</span>');
+  while (k < saved.length) body += saved[k++].html;
   return body;
 }
 function pathOf(f) {
@@ -300,16 +323,12 @@ function take(f) {
     if (seen[ids[i]]) continue; seen[ids[i]] = 1;
     let body = null;
     if (!locked[i]) { if (bodies) body = bodies[i]; else { try { body = ns[i].body(); } catch (e) { body = null; } } }
-    if (body) {
-      const inline = /data:image\//i.test(body);
-      body = pictures(body);
-      if (!inline && (!atts || (atts[i] && atts[i].length))) body = attachments(ns[i], body);
-    }
+    if (body) { try { body = withPictures(ns[i], body, atts ? (atts[i] || []).length : 1); } catch (e) { oops(e); } }
     out.push({ id: ids[i], name: names[i] || '', body: body, created: cds[i] ? cds[i].toISOString() : null, modified: mds[i] ? mds[i].toISOString() : null, folder: path, locked: !!locked[i] });
   }
 }
 for (const acc of app.accounts()) { let fs = []; try { fs = acc.folders(); } catch (e) {} for (const f of fs) take(f); }
-JSON.stringify({ dir: DIR, notes: out });
+JSON.stringify({ dir: DIR, notes: out, stats: stats });
 "#;
 
 fn notes_media_dir() -> PathBuf {

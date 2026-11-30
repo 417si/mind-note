@@ -566,7 +566,13 @@ const KV = {
       try { const q = this.db.transaction('kv').objectStore('kv').get(k); q.onsuccess = () => res(q.result); q.onerror = () => res(undefined); } catch { res(undefined); }
     });
   },
-  set(k, v) { if (!this.db) return false; try { this.db.transaction('kv', 'readwrite').objectStore('kv').put(v, k); return true; } catch { return false; } }
+  set(k, v) { if (!this.db) return false; try { this.db.transaction('kv', 'readwrite').objectStore('kv').put(v, k); return true; } catch { return false; } },
+  put(k, v) {
+    return new Promise((res, rej) => {
+      if (!this.db) return rej(new Error('IndexedDB がありません'));
+      try { const tx = this.db.transaction('kv', 'readwrite'); tx.objectStore('kv').put(v, k); tx.oncomplete = () => res(true); tx.onerror = tx.onabort = () => rej(tx.error || new Error('保存できません')); } catch (e) { rej(e); }
+    });
+  }
 };
 // the newest copy wins: localStorage is only written while IndexedDB is not open, and cleared once it is
 const store = (k, v) => { if (KV.set(k, v)) LS.del(k); else LS.set(k, v); };
@@ -1063,13 +1069,35 @@ const b64Bytes = s => { const bin = atob(s.replace(/\s/g, '')); const u = new Ui
 const bytesB64 = u => { let out = ''; for (let i = 0; i < u.length; i += 0x8000) out += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000)); return btoa(out); };
 const blobB64 = async b => bytesB64(new Uint8Array(await b.arrayBuffer()));
 const imgURLs = new Map(), imgWait = new Map();
+const imgPut = async (name, blob) => KV.put('img:' + name, { t: blob.type || mimeOf(name), b: await blob.arrayBuffer() });
 async function imgBlob(name, localOnly) {
-  const have = await KV.get('img:' + name); if (have) return have;
+  const have = await KV.get('img:' + name);
+  if (have) return have instanceof Blob ? have : new Blob([have.b], { type: have.t || mimeOf(name) });
   if (localOnly || !GH.ok() || !sync.img[name]) return null;
   const r = await GH.api('/git/blobs/' + sync.img[name]);
   const blob = new Blob([b64Bytes(b64dec(r.content))], { type: mimeOf(name) });
-  KV.set('img:' + name, blob);
+  imgPut(name, blob).catch(e => console.warn('picture cache', e));
   return blob;
+}
+// what a file really is, from its first bytes (attachments often have no extension)
+function sniff(u) {
+  const h = (i, n) => String.fromCharCode.apply(null, u.subarray(i, i + n));
+  if (u[0] === 0xFF && u[1] === 0xD8) return 'jpg';
+  if (u[0] === 0x89 && h(1, 3) === 'PNG') return 'png';
+  if (h(0, 3) === 'GIF') return 'gif';
+  if (h(0, 4) === 'RIFF' && h(8, 4) === 'WEBP') return 'webp';
+  if (h(4, 4) === 'ftyp') return /^avi[fs]/.test(h(8, 4)) ? 'avif' : /^(hei|hev|mif1|msf1)/.test(h(8, 4)) ? 'heic' : '';
+  if (h(0, 4) === 'II*\0' || h(0, 4) === 'MM\0*') return 'tiff';
+  if (h(0, 2) === 'BM') return 'bmp';
+  if (h(0, 4) === '%PDF') return 'pdf';
+  if (/^\s*<(\?xml|svg)/.test(h(0, 64))) return 'svg';
+  return '';
+}
+// decode any picture the system can show (HEIC included), as a bitmap or an <img>
+async function decodeImg(blob) {
+  try { return await createImageBitmap(blob); } catch {}
+  const url = URL.createObjectURL(blob);
+  try { const im = new Image(); im.src = url; await im.decode(); return im; } finally { setTimeout(() => URL.revokeObjectURL(url), 2000); }
 }
 function imgURL(name) {
   if (imgURLs.has(name)) return Promise.resolve(imgURLs.get(name));
@@ -1101,10 +1129,10 @@ async function shrink(bytes, ext) {
   const blob = new Blob([bytes], { type: MIME[ext] || 'image/' + ext });
   if (ext === 'gif' || ext === 'svg') return { blob, ext };
   try {
-    const bm = await createImageBitmap(blob);
-    const k = Math.min(1, 2048 / Math.max(bm.width, bm.height));
+    const bm = await decodeImg(blob), W = bm.naturalWidth || bm.width, H = bm.naturalHeight || bm.height;
+    const k = Math.min(1, 2048 / Math.max(W, H));
     if (k === 1 && bytes.length < 700e3 && /^(jpg|png|webp)$/.test(ext)) { bm.close && bm.close(); return { blob, ext }; }
-    const c = document.createElement('canvas'); c.width = Math.max(1, Math.round(bm.width * k)); c.height = Math.max(1, Math.round(bm.height * k));
+    const c = document.createElement('canvas'); c.width = Math.max(1, Math.round(W * k)); c.height = Math.max(1, Math.round(H * k));
     const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(bm, 0, 0, c.width, c.height); bm.close && bm.close();
     const out = await new Promise(r => c.toBlob(r, 'image/jpeg', 0.84));
     return out && (k < 1 || out.size < blob.size || !/^(jpg|png|webp)$/.test(ext)) ? { blob: out, ext: 'jpg' } : { blob, ext };
@@ -1242,8 +1270,8 @@ function notesText(html, imap, plainHeads) {
       const t = c.tagName;
       if (t === 'BR') { flush(); continue; }
       if (t === 'IMG') {
-        const src = c.getAttribute('src') || '', n = src.startsWith('mnimg:') && imap && imap[src.slice(6)];
-        if (line.trim()) flush(); line = n ? '![[' + n + ']]' : '［画像］'; flush(); continue;
+        const src = c.getAttribute('src') || '', key = src.startsWith('mnimg:') ? src.slice(6) : '', n = key && imap && imap[key];
+        if (line.trim()) flush(); line = n ? '![[' + n + ']]' : key && imap && imap[key] === null ? '［添付］' : '［画像］'; flush(); continue;
       }
       if (t === 'A') { const h = c.getAttribute('href') || '', x = c.textContent; line += /^https?:/.test(h) && x.trim() && x.trim() !== h ? '[' + x + '](' + h + ')' : (x || h); continue; }
       if (!BLOCK.test(t)) { walk(c); continue; }
@@ -1413,6 +1441,22 @@ function fromNote(note, now, imap) {
   d.ih = d.oh = cHash(d); d.oa = now;   // already filed: the local LLM does not refile thousands of old notes
   return d;
 }
+// put the pictures of a fresh import into a note that was read before without them (its own edits stay)
+function addPics(cur, d) {
+  const pics = d.blocks.flatMap(b => imgsIn(b.text));
+  if (!pics.length || cur.blocks.some(b => imgsIn(b.text).length)) return false;
+  const was = cHash(cur) === cur.ih; let k = 0;
+  const PH = /［画像(?:[:：][^］\n]*)?］/g;
+  for (const b of cur.blocks) {
+    if (b.type !== 'memo' && b.type !== 'doc') { if (typeof b.text === 'string') b.text = b.text.replace(PH, '').replace(/\n{3,}/g, '\n\n'); continue; }
+    // each picture on a line of its own, so it shows as a picture
+    b.text = (b.text || '').replace(PH, (m, at, all) => k < pics.length ? (at && all[at - 1] !== '\n' ? '\n' : '') + '![[' + pics[k++] + ']]' + (all[at + m.length] && all[at + m.length] !== '\n' ? '\n' : '') : m);
+  }
+  if (k < pics.length) cur.blocks.push({ id: nid('b'), type: 'memo', text: pics.slice(k).map(n => '![[' + n + ']]').join('\n') });
+  if (was) cur.ih = cHash(cur);
+  cur.rev = Date.now();
+  return true;
+}
 // Apple's default folder ("Notes" / "メモ") holds unfiled notes; other folders keep their names and nesting
 const notesFolder = f => cleanFolder(String(f || '').split('/').filter((x, i) => !(i === 0 && /^(Notes|メモ|ノート)$/i.test(x))).join('/'));
 let importing = false;
@@ -1423,22 +1467,24 @@ async function importNotes() {
     const got = JSON.parse(await inv('apple_notes_export') || '[]');
     const list = Array.isArray(got) ? got : got.notes || [], dir = got.dir || '';
     const names = [...new Set(list.flatMap(n => [...String(n.body || '').matchAll(/mnimg:([^"'\s>]+)/g)].map(m => m[1])))];
-    const imap = {}; let pics = 0;
+    const imap = {}, st0 = got.stats || {}, why = [...(st0.errors || [])]; let pics = 0, lost = st0.failed || 0;
     for (let i = 0; i < names.length; i++) {
       env.impText = '画像を取り込んでいます… ' + (i + 1).toLocaleString() + ' / ' + names.length.toLocaleString(); impLine();
       const tmp = names[i];
       try {
-        const ext0 = (tmp.split('.').pop() || 'jpg').toLowerCase();
-        const { blob, ext } = await shrink(b64Bytes(await inv('fs_read_b64', { path: dir + '/' + tmp })), ext0);
+        const bytes = b64Bytes(await inv('fs_read_b64', { path: dir + '/' + tmp }));
+        const ext0 = sniff(bytes) || (/\.([a-z0-9]{2,5})$/i.exec(tmp) || [])[1]?.toLowerCase() || 'jpg';
+        if (ext0 === 'pdf') { imap[tmp] = null; continue; }
+        const { blob, ext } = await shrink(bytes, ext0.replace('jpeg', 'jpg'));
         const name = tmp.replace(/\.[^.]+$/, '') + '.' + ext;
-        if (!await KV.get('img:' + name)) { KV.set('img:' + name, blob); pendImg.add(name); }
+        if (!await KV.get('img:' + name)) { await imgPut(name, blob); pendImg.add(name); }
         imap[tmp] = name; pics++;
-      } catch (e) { console.warn('picture', tmp, e); }
+      } catch (e) { console.warn('picture', tmp, e); lost++; if (why.length < 4) why.push(String(e && e.message || e)); }
     }
     savePendImg();
     env.impText = 'メモを並べています…'; impLine();
     const now = Date.now(), cnt = {}, ids = [];
-    let added = 0, updated = 0, kept = 0, locked = 0;
+    let added = 0, updated = 0, kept = 0, locked = 0, withPics = 0;
     for (const note of list) {
       if (note.locked || note.body == null) { locked++; continue; }
       const d = fromNote(note, now, imap); if (!d) continue;
@@ -1446,7 +1492,10 @@ async function importNotes() {
       if (cur) {
         // re-importing only refreshes notes changed in Apple Notes and not edited in Mind Note since
         const untouched = cHash(cur) === cur.ih && (!cur.ik || cur.kind === cur.ik) && !cur.fixed;
-        if (!untouched || (d.im <= cur.im && d.kind === cur.kind && cHash(d) === cHash(cur))) { kept++; continue; }
+        if (!untouched || (d.im <= cur.im && d.kind === cur.kind && cHash(d) === cHash(cur))) {
+          if (addPics(cur, d)) { pend.add(cur.id); ids.push(cur.id); withPics++; } else kept++;
+          continue;
+        }
         d.folder = cur.folder; updated++;
       } else added++;
       docs.set(d.id, d); pend.add(d.id); ids.push(d.id); cnt[d.kind] = (cnt[d.kind] || 0) + 1;
@@ -1454,7 +1503,8 @@ async function importNotes() {
     savePend(); cacheSave(); schedulePush(300);
     const parts = BLOCKS.filter(k => cnt[k]).map(k => NAME[k] + ' ' + cnt[k].toLocaleString());
     env.impText = (added ? added.toLocaleString() + ' 件を読み込みました' + (parts.length && !updated ? '（' + parts.join('・') + '）' : '') : '') + (updated ? (added ? '。' : '') + updated.toLocaleString() + ' 件を更新しました' : '') + (added || updated ? '' : '新しいメモはありません') +
-      (pics ? '。画像 ' + pics.toLocaleString() + ' 枚' : '') + (kept ? '。読み込み済み ' + kept.toLocaleString() + ' 件' : '') + (locked ? '。ロック中の ' + locked + ' 件は読めません' : '');
+      (pics ? '。画像 ' + pics.toLocaleString() + ' 枚' : '') + (withPics ? '。' + withPics.toLocaleString() + ' 件に画像を入れました' : '') + (kept ? '。読み込み済み ' + kept.toLocaleString() + ' 件' : '') + (locked ? '。ロック中の ' + locked + ' 件は読めません' : '') +
+      (lost ? '。取り出せなかった画像 ' + lost.toLocaleString() + ' 枚' + (why[0] ? '（' + why[0].slice(0, 90) + '）' : '') : '');
     impLine(); inv('notes_media_clear').catch(() => {});
     if (st.view === 'lib') refreshLib();
     if (env.full && S.vault) (async () => { for (const id of ids) await exportDoc(id).catch(() => {}); })();
