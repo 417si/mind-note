@@ -350,6 +350,15 @@ body.web .shell.mob .list{overflow:visible}
 .zoom{position:fixed;inset:0;z-index:99;display:grid;place-items:center;background:rgba(0,0,0,.72);cursor:zoom-out;padding:24px;-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px)}
 .zoom img{max-width:100%;max-height:100%;border-radius:14px;box-shadow:0 20px 60px rgba(0,0,0,.4)}
 .mdv h4{font-size:17px;margin:14px 0 4px}
+.mdv h5,.mdv h6{font-size:15px;margin:12px 0 4px;color:var(--mute)}
+.mdv li.task{list-style:none;margin-left:-1.4em;display:flex;gap:8px;align-items:baseline}
+.mdv li.task .cb{flex:none;width:15px;height:15px;border-radius:50%;border:1.5px solid var(--sep);transform:translateY(2px)}
+.mdv li.task.done{color:var(--mute);text-decoration:line-through}
+.mdv li.task.done .cb{background:var(--acc);border-color:var(--acc)}
+.mdv .tbl{overflow-x:auto;margin:0 0 12px}
+.mdv table{border-collapse:collapse;font-size:15px;line-height:1.5}
+.mdv th,.mdv td{border:.5px solid var(--sep);padding:6px 10px;text-align:left;vertical-align:top}
+.mdv th{background:var(--fill);font-weight:600}
 .mdv p{margin:0 0 10px}
 .mdv ul,.mdv ol{margin:0 0 10px;padding-left:1.4em}
 .mdv blockquote{margin:0 0 10px;padding-left:12px;border-left:3px solid var(--acc);color:var(--mute)}
@@ -534,7 +543,7 @@ function blockText(b) {
   if (b.type === 'board') return (b.cards || []).map(c => c.text).filter(Boolean).join(' / ');
   return '';
 }
-const autoTitle = d => { for (const b of d.blocks) { const t = (b.type === 'chat' || b.type === 'pl' ? b.text || '' : blockText(b)).replace(/!\[\[[^\]]*\]\]/g, '').trim(); if (t) return t.split('\n')[0].replace(/^\s*(#{1,6}|[-*>]|\d+[.)])\s+/, '').replace(/^\[[ xX]\]\s*/, '').replace(/[*`]/g, '').trim().slice(0, 40); } return ''; };
+const autoTitle = d => { for (const b of d.blocks) { const t = (b.type === 'chat' || b.type === 'pl' ? b.text || '' : blockText(b)).replace(/!\[\[[^\]]*\]\]/g, '').replace(/^---[ \t]*\n[\s\S]*?\n---[ \t]*(\n|$)/, '').split('\n').map(l => l.replace(/^>\s?/, '')).find(l => l.trim() && !/^\s*(#{1,6}|[-*_]{3,}|`{3}.*)\s*$/.test(l) && !/^\s*(#[^\s#]+\s*)+$/.test(l)) || ''; if (t.trim()) return mdTitle(t).replace(/[*`]/g, '').trim().slice(0, 40); } return ''; };
 const dateTitle = t => { const x = new Date(t); return x.getFullYear() + '年' + (x.getMonth() + 1) + '月' + x.getDate() + '日（' + '日月火水木金土'[x.getDay()] + '）'; };
 const hasTitle = d => ['memo', 'doc'].includes(d.kind || (d.blocks[0] && d.blocks[0].type) || 'memo');
 const titleOf = d => ((d.kind || (d.blocks[0] && d.blocks[0].type)) === 'todo' ? dateTitle(d.createdAt) : '') || (d.title || '').trim() || (d.ctitle || '').trim() || autoTitle(d) || (d.blocks.some(b => imgsIn(b.text).length) ? '画像' : '新規メモ');
@@ -1095,7 +1104,7 @@ function afterEdit() { st.sheet = null; st.sel = null; render(); }
    and kept with their own created / modified dates and folders, so the library sorts exactly like before.
    Each note gets a kind from its shape: a checklist → todo, dated lines → calendar, a message → chat,
    an instruction for an AI → prompt, a long or structured text → document, everything else → memo. */
-function notesText(html, imap) {
+function notesText(html, imap, plainHeads) {
   const body = new DOMParser().parseFromString('<body>' + (html || '') + '</body>', 'text/html').body;
   const out = []; let line = '';
   const flush = () => { out.push(line.replace(/ /g, ' ').replace(/\s+$/, '')); line = ''; };
@@ -1120,7 +1129,7 @@ function notesText(html, imap) {
         if (!c.previousElementSibling) { line = '|' + cells.map(() => ' --- |').join(''); flush(); }   // a Markdown table needs its header rule
         continue;
       }
-      if (/^H[1-6]$/.test(t)) line = '#'.repeat(Math.min(+t[1], 3)) + ' ';
+      if (/^H[1-6]$/.test(t) && !plainHeads) line = '#'.repeat(Math.min(+t[1], 3)) + ' ';
       if (t === 'LI') {
         const list = c.parentElement, ol = list && list.tagName === 'OL';
         let depth = 0; for (let e = list && list.parentElement; e && e !== body; e = e.parentElement) if (e.tagName === 'UL' || e.tagName === 'OL') depth++;
@@ -1184,7 +1193,7 @@ function blocksFor(kind, text, created, opt = {}) {
       if (LIST_RE.test(l) || /^\s*-\s*\[[ xX]\]/.test(l) || opt.every) items.push({ id: nid('i'), text: l.replace(/^\s*-\s*(?=\[)/, '').replace(LIST_RE, '').replace(/^\[[ xX]\]\s*/, '').trim(), done: DONE_RE.test(l), due: '' });
       else other.push(l);
     }
-    if (other.length) blocks.push({ id: nid('b'), type: 'memo', text: other.join('\n') });
+    if (other.length) blocks.push({ id: nid('b'), type: 'memo', text: other.map(l => l.replace(/^\s*#{1,6}\s+/, '')).join('\n') });
     const it = items.filter(i => i.text);
     blocks.push({ id: nid('b'), type: 'todo', items: it.length ? it : [{ id: nid('i'), text: '', done: false, due: '' }] });
   } else if (kind === 'cal') {
@@ -1196,7 +1205,7 @@ function blocksFor(kind, text, created, opt = {}) {
       else if (events.length && other.length === 0 && /^\s/.test(l)) events[events.length - 1].text += ' ' + l.trim();
       else other.push(l);
     }
-    if (other.length) blocks.push({ id: nid('b'), type: 'memo', text: other.join('\n') });
+    if (other.length) blocks.push({ id: nid('b'), type: 'memo', text: other.map(l => l.replace(/^\s*#{1,6}\s+/, '')).join('\n') });
     blocks.push({ id: nid('b'), type: 'cal', events });
   } else if (kind === 'board') {
     const parts = all.split(/\n\s*\n|\n(?=\s*(?:[-*•・]|\d+[.)]))/).map(x => x.replace(LIST_RE, '').trim()).filter(Boolean).slice(0, 60);
@@ -1224,26 +1233,58 @@ function convertKind(d, k) {
   d.kind = k;
   return true;
 }
+// a title from a Markdown line: no #, no list mark, no emphasis, links as their words
+const mdTitle = s => String(s || '').replace(/^\s*>\s?/, '').replace(/^\s*#{1,6}\s*/, '').replace(/^\s*(?:[-*+]|\d+[.)])\s+/, '').replace(/^\[[ xX]\]\s*/, '')
+  .replace(/!\[\[[^\]]*\]\]/g, '').replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/\*\*|__|~~|`/g, '').replace(/(^|\s)[*_]([^*_]+)[*_](?=\s|$)/g, '$1$2').trim();
+const FRONT = /^---[ \t]*\n([\s\S]*?)\n---[ \t]*(?:\n|$)/;
+// how much a text looks like Markdown typed by hand
+function mdScore(t) {
+  let n = 0;
+  const hs = (t.match(/^#{1,6}\s+\S/gm) || []).length;
+  if (hs) n += hs >= 2 ? 3 : 2;
+  if (/^```/m.test(t)) n += 3;
+  if (/^\s*\|.*\|\s*$/m.test(t) && /^\s*\|?\s*:?-{3,}:?\s*\|/m.test(t)) n += 3;
+  if (FRONT.test(t)) n += 3;
+  if (/\*\*[^*\n]+\*\*/.test(t)) n++;
+  if (/\[[^\]\n]+\]\([^)\s]+\)/.test(t)) n++;
+  if (/^>\s/m.test(t)) n++;
+  if (/^\s*[-*+]\s+\S/m.test(t)) n += .5;
+  if (/^\s*\d+\.\s+\S/m.test(t)) n += .5;
+  return n;
+}
 function fromNote(note, now, imap) {
-  const withImg = notesText(note.body, imap);
+  let withImg = notesText(note.body, imap);
   if (!withImg.trim()) return null;
-  const pics = imgsIn(withImg), all = noImg(withImg).trim();
   const name = String(note.name || '').trim();
-  const lines = all.split('\n');
-  const first = (lines[0] || '').replace(/^#{1,3}\s+/, '').trim();
-  const rest = first === name || first.startsWith(name) && name.length >= 8 ? lines.slice(1).join('\n').replace(/^\n+/, '') : all;
   const created = Date.parse(note.created) || now, updated = Math.max(Date.parse(note.modified) || created, created);
-  const kind = all ? noteKind(name, all) : 'memo';
-  const titled = name && name.length <= 40 && rest !== all;
-  let text = withImg;
+  // Markdown typed into the note (not Apple's own heading styles) makes it a document
+  const typed = noImg(notesText(note.body, imap, true));
+  const ms = mdScore(typed);
+  // front matter: its title wins, the block itself is not part of the text
+  let fmTitle = '';
+  const fm = withImg.match(FRONT);
+  if (fm) { const t = fm[1].match(/^title:\s*["']?(.+?)["']?\s*$/m); fmTitle = t ? t[1].trim() : ''; withImg = withImg.slice(fm[0].length); }
+  // a first line of only tags (#仕事 #メモ) gives the note its tags
+  const tagLine = withImg.match(/^\s*((?:#[^\s#]+[ \t\u3000]*)+)\n/);
+  const tags = tagLine ? tagLine[1].match(/#[^\s#]+/g).map(t => t.slice(1).slice(0, 24)) : [];
+  if (tagLine) withImg = withImg.slice(tagLine[0].length);
+  // empty headings ("#") and rules at the very top are not a title
+  withImg = withImg.replace(/^(?:\s*(?:#{1,6}|[-*_]{3,})?\s*\n)+/, '');
+  const all = noImg(withImg).trim();
+  let kind = all ? noteKind(name, all) : 'memo';
+  if (ms >= 2 && !['todo', 'cal', 'pl'].includes(kind) && !(kind === 'chat' && ms < 3)) kind = 'doc';
+  let text = withImg, title = '';
   if (kind === 'memo' || kind === 'doc') {
-    // keep each picture where it was in the note; the first line is the title
-    const wl = withImg.split('\n'), f0 = (wl[0] || '').replace(/^#{1,3}\s+/, '').trim();
-    if (titled && (f0 === name || f0.startsWith(name))) text = wl.slice(1).join('\n').replace(/^\n+/, '');
+    // the first line is the title when it is a heading, or when Apple named the note after it
+    const wl = withImg.split('\n'), f0 = wl[0] || '', head = /^\s*#{1,6}\s*\S/.test(f0) && !imgsIn(f0).length;
+    const t0 = mdTitle(f0), nm = mdTitle(name);
+    if (fmTitle) { title = mdTitle(fmTitle); if (head && t0 === title) text = wl.slice(1).join('\n'); }
+    else if (t0 && t0.length <= 60 && (head || t0 === nm || (nm.length >= 8 && t0.startsWith(nm)))) { title = t0; text = wl.slice(1).join('\n'); }
+    text = text.replace(/^\n+/, '');
   }
   const blocks = blocksFor(kind, text, created, { used: kind === 'pl' });
   const id = 'd_n' + hash(String(note.id)) + hash(note.id + '#');
-  const d = { id, title: (kind === 'memo' || kind === 'doc') && titled ? name : '', private: false, kind, folder: notesFolder(note.folder), blocks, createdAt: created, updatedAt: updated, rev: now, src: String(note.id), im: updated, ik: kind };
+  const d = { id, title, ...(tags.length ? { tags: tags.slice(0, 5) } : {}), private: false, kind, folder: notesFolder(note.folder), blocks, createdAt: created, updatedAt: updated, rev: now, src: String(note.id), im: updated, ik: kind };
   d.ih = d.oh = cHash(d); d.oa = now;   // already filed: the local LLM does not refile thousands of old notes
   return d;
 }
@@ -1435,23 +1476,36 @@ function blockHtml(d, b) {
   return `<section class="blk t-${b.type}" data-b="${esc(b.id)}">${showMore ? `<button class="bmore${open ? ' open' : ''}" data-act="bmenu" aria-label="ブロックのメニュー">${I('more')}</button>${pop}` : ''}${bodyHtml(d, b)}</section>`;
 }
 function mdHtml(src) {
-  const inline = t => esc(t).replace(/`([^`]+)`/g, '<code>$1</code>').replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>').replace(/(^|[^*])\*([^*\s][^*]*)\*/g, '$1<i>$2</i>').replace(/\[([^\]]+)\]\((https:\/\/[^)\s]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>');
-  let out = '', list = null, code = false, buf = [];
+  const inline = t => esc(t).replace(/`([^`]+)`/g, '<code>$1</code>').replace(/\*\*([^*]+)\*\*|__([^_]+)__/g, (m, x, y) => '<b>' + (x || y) + '</b>')
+    .replace(/(^|[^*])\*([^*\s][^*]*)\*/g, '$1<i>$2</i>').replace(/~~([^~]+)~~/g, '<s>$1</s>')
+    .replace(/\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>')
+    .replace(/(^|[\s(（])(https?:\/\/[^\s<)）]+)/g, '$1<a href="$2" target="_blank" rel="noopener">$2</a>');
+  const cells = l => l.trim().replace(/^\||\|$/g, '').split('|').map(c => c.trim());
+  const lines = String(src).replace(FRONT, '').split('\n');
+  let out = '', list = null;
   const close = () => { if (list) { out += '</' + list + '>'; list = null; } };
-  for (const line of src.split('\n')) {
-    if (line.trim().startsWith('```')) { if (code) { out += '<pre><code>' + esc(buf.join('\n')) + '</code></pre>'; buf = []; code = false; } else { close(); code = true; } continue; }
-    if (code) { buf.push(line); continue; }
-    const hd = line.match(/^(#{1,3})\s+(.*)/), ul = line.match(/^\s*[-*]\s+(.*)/), ol = line.match(/^\s*\d+[.)]\s+(.*)/), q = line.match(/^>\s?(.*)/);
-    const want = ul ? 'ul' : ol ? 'ol' : null;
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    if (line.trim().startsWith('```')) {
+      close(); const buf = []; i++;
+      while (i < lines.length && !lines[i].trim().startsWith('```')) buf.push(lines[i++]);
+      out += '<pre><code>' + esc(buf.join('\n')) + '</code></pre>'; continue;
+    }
+    if (/^\s*\|.*\|\s*$/.test(line) && /^\s*\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)*\|?\s*$/.test(lines[i + 1] || '')) {
+      close(); let h = '<div class="tbl"><table><thead><tr>' + cells(line).map(c => '<th>' + inline(c) + '</th>').join('') + '</tr></thead><tbody>'; i += 2;
+      while (i < lines.length && /^\s*\|.*\|\s*$/.test(lines[i])) h += '<tr>' + cells(lines[i++]).map(c => '<td>' + inline(c) + '</td>').join('') + '</tr>';
+      i--; out += h + '</tbody></table></div>'; continue;
+    }
+    const hd = line.match(/^\s*(#{1,6})\s+(.*)/), tk = line.match(/^\s*[-*+]\s+\[([ xX])\]\s*(.*)/), ul = line.match(/^\s*[-*+]\s+(.*)/), ol = line.match(/^\s*\d+[.)]\s+(.*)/), q = line.match(/^>\s?(.*)/);
+    const want = tk || ul ? 'ul' : ol ? 'ol' : null;
     if (list && list !== want) close();
-    if (hd) out += '<h' + (hd[1].length + 1) + '>' + inline(hd[2]) + '</h' + (hd[1].length + 1) + '>';
-    else if (want) { if (!list) { out += '<' + want + '>'; list = want; } out += '<li>' + inline((ul || ol)[1]) + '</li>'; }
+    if (hd) { if (!hd[2].trim()) continue; const n = Math.min(hd[1].length + 1, 6); out += '<h' + n + '>' + inline(hd[2].replace(/\s+#+\s*$/, '')) + '</h' + n + '>'; }
+    else if (want) { if (!list) { out += '<' + want + '>'; list = want; } out += tk ? '<li class="task' + (tk[1] !== ' ' ? ' done' : '') + '"><span class="cb"></span>' + inline(tk[2]) + '</li>' : '<li>' + inline((ul || ol)[1]) + '</li>'; }
     else if (q) out += '<blockquote>' + inline(q[1]) + '</blockquote>';
-    else if (/^\s*-{3,}\s*$/.test(line)) out += '<hr>';
+    else if (/^\s*([-*_])(\s*\1){2,}\s*$/.test(line)) out += '<hr>';
     else if (imgsIn(line).length && !noImg(line).trim()) out += '<p class="pics">' + imgsIn(line).map(n => `<button class="th big" data-zoom="${esc(n)}" aria-label="画像を開く">${imgTag(n, '')}</button>`).join('') + '</p>';
     else if (line.trim()) out += '<p>' + inline(line) + '</p>';
   }
-  if (code) out += '<pre><code>' + esc(buf.join('\n')) + '</code></pre>';
   close();
   return out;
 }
@@ -1470,7 +1524,7 @@ function bodyHtml(d, b) {
       <button class="pill" data-act="copy" aria-label="コピー">${I('copy')}</button><button class="pill${b.sent ? ' acc' : ''}" data-act="sent" aria-label="送信済み">${I('send')}</button></div>`;
   }
   if (b.type === 'doc') {
-    const pv = !!st.prev[b.id]; const n = (b.text || '').replace(/\s/g, '').length;
+    const pv = st.prev[b.id] ?? !!(d.src && (b.text || '').trim()); const n = (b.text || '').replace(/\s/g, '').length;
     return `<div class="dochead"><div class="seg"><button class="${pv ? '' : 'on'}" data-act="docedit">書く</button><button class="${pv ? 'on' : ''}" data-act="docview">見る</button></div><small>${n.toLocaleString()} 字</small></div>` +
       (pv ? `<div class="mdv">${mdHtml(b.text || '') || '<p style="color:var(--mute)">まだ何もありません</p>'}</div>` : `<textarea class="grow doct" data-f="text" placeholder="# 見出し&#10;本文はMarkdownで書けます" aria-label="文書">${esc(b.text)}</textarea>${thumbs(b.text)}`);
   }
@@ -1539,7 +1593,7 @@ function libList() {
     const g = bucket(d.updatedAt);
     if (g !== last) { if (open) out += '</div>'; out += `<div class="gh">${g}</div><div class="grp">`; open = true; last = g; }
     const pc = d.blocks.reduce((a, b) => a + imgsIn(b.text).length, 0);
-    const snip = (noImg(d.blocks.map(blockText).join(' ')).replace(/\s+/g, ' ').trim()) || (pc ? '画像 ' + pc + ' 枚' : '');
+    const snip = (noImg(d.blocks.map(blockText).join('\n')).replace(/^---[ \t]*\n[\s\S]*?\n---[ \t]*(\n|$)/, '').split('\n').map(mdTitle).filter(x => x && !/^[-|: ]+$/.test(x)).join(' ').replace(/\s*\|\s*/g, ' ').replace(/\s+/g, ' ').trim()) || (pc ? '画像 ' + pc + ' 枚' : '');
     const t = titleOf(d); const s = snip.startsWith(t) ? snip.slice(t.length).trim() : snip;
     const kinds = [...new Set(d.blocks.map(b => b.type))].filter(x => x !== 'memo').slice(0, 2);
     const sel = st.sel && st.sel.has(d.id);
