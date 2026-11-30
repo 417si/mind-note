@@ -14,7 +14,7 @@
         "label": "main",
         "title": "Mind Note",
         "width": 364,
-        "height": 364,
+        "height": 300,
         "minWidth": 300,
         "minHeight": 280,
         "decorations": false,

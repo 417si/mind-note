@@ -53,22 +53,28 @@ fn clamp_into(x: i32, y: i32, w: i32, h: i32, mon: &tauri::Monitor) -> (i32, i32
     (x.max(lo_x).min(hi_x), y.max(lo_y).min(hi_y))
 }
 
-fn place_near_cursor(app: &AppHandle, w: &WebviewWindow, width: f64, height: f64) {
+fn place_centered(app: &AppHandle, w: &WebviewWindow, width: f64, height: f64) {
     let _ = w.set_size(LogicalSize::new(width, height));
-    let cursor = app.cursor_position().ok();
-    let monitor = cursor
+    let monitor = app
+        .cursor_position()
+        .ok()
         .and_then(|c| app.monitor_from_point(c.x, c.y).ok().flatten())
-        .or_else(|| w.current_monitor().ok().flatten());
-    match (cursor, monitor) {
-        (Some(c), Some(m)) => {
+        .or_else(|| w.current_monitor().ok().flatten())
+        .or_else(|| w.primary_monitor().ok().flatten());
+    match monitor {
+        Some(m) => {
             let s = m.scale_factor();
+            let mp = m.position();
+            let ms = m.size();
             let pw = (width * s) as i32;
             let ph = (height * s) as i32;
-            let off = (30.0 * s) as i32;
-            let (x, y) = clamp_into(c.x as i32 - off, c.y as i32 - off, pw, ph, &m);
+            // a little above the middle, where a new window usually opens
+            let x = mp.x + (ms.width as i32 - pw) / 2;
+            let y = mp.y + ((ms.height as i32 - ph) as f64 * 0.42) as i32;
+            let (x, y) = clamp_into(x, y, pw, ph, &m);
             let _ = w.set_position(PhysicalPosition::new(x, y));
         }
-        _ => {
+        None => {
             let _ = w.center();
         }
     }
@@ -84,7 +90,7 @@ fn summon(app: &AppHandle) {
             let _ = w.emit("hide-request", ());
             return;
         }
-        place_near_cursor(app, &w, 364.0, 364.0);
+        place_centered(app, &w, 364.0, 300.0);
         let _ = w.show();
         let _ = w.set_focus();
         let _ = w.emit("summon", ());
@@ -106,7 +112,7 @@ fn win_show(app: AppHandle) {
     }
 }
 
-/// Resize, keeping the top-left corner where it is unless the window would leave the screen.
+/// Resize around the window's centre, so a growing window opens out in place.
 #[tauri::command]
 fn win_resize(app: AppHandle, width: f64, height: f64) {
     let Some(w) = main_window(&app) else { return };
@@ -118,10 +124,14 @@ fn win_resize(app: AppHandle, width: f64, height: f64) {
         width = width.min(ms.width as f64 / s - 16.0);
         height = height.min(ms.height as f64 / s - 48.0);
     }
+    let before = (w.outer_position(), w.outer_size());
     let _ = w.set_size(LogicalSize::new(width, height));
-    if let (Some(m), Ok(pos)) = (mon, w.outer_position()) {
+    if let (Some(m), (Ok(pos), Ok(size))) = (mon, before) {
         let s = m.scale_factor();
-        let (x, y) = clamp_into(pos.x, pos.y, (width * s) as i32, (height * s) as i32, &m);
+        let (pw, ph) = ((width * s) as i32, (height * s) as i32);
+        let cx = pos.x + size.width as i32 / 2;
+        let cy = pos.y + size.height as i32 / 2;
+        let (x, y) = clamp_into(cx - pw / 2, cy - ph / 2, pw, ph, &m);
         let _ = w.set_position(PhysicalPosition::new(x, y));
     }
 }
@@ -290,10 +300,12 @@ pub fn run() {
                         return;
                     }
                     if let Some(w) = main_window(app) {
+                        let size = w.inner_size().ok().zip(w.scale_factor().ok());
+                        let (lw, lh) = size.map(|(sz, f)| (sz.width as f64 / f, sz.height as f64 / f)).unwrap_or((364.0, 300.0));
                         if id == "new" {
-                            place_near_cursor(app, &w, 364.0, 364.0);
+                            place_centered(app, &w, 364.0, 300.0);
                         } else {
-                            let _ = w.center();
+                            place_centered(app, &w, lw, lh);
                         }
                         let _ = w.show();
                         let _ = w.set_focus();
@@ -304,7 +316,7 @@ pub fn run() {
 
             // first launch: show the window in the middle of the screen
             if let Some(w) = main_window(&handle) {
-                let _ = w.center();
+                place_centered(&handle, &w, 364.0, 300.0);
                 let _ = w.show();
                 let _ = w.set_focus();
             }
