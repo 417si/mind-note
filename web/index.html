@@ -108,6 +108,7 @@ body.web .shell.mob .scroll{overflow:visible}
 .mob .scroll{padding-top:0}
 .stamp{text-align:center;font-size:13px;color:var(--mute);margin:2px 0 10px}
 .title{width:100%;border:0;background:none;font-size:30px;line-height:1.15;font-weight:800;letter-spacing:-.02em;padding:0;margin:0 0 6px}
+h1.title{margin:0 0 8px}
 .blk{position:relative;padding:6px 0}
 .bmore{position:absolute;right:-8px;top:4px;width:30px;height:30px;border-radius:10px;display:grid;place-items:center;color:var(--mute);opacity:0;transition:opacity .15s;z-index:4}
 .bmore .i{width:18px;height:18px}
@@ -442,7 +443,9 @@ function blockText(b) {
   return '';
 }
 const autoTitle = d => { for (const b of d.blocks) { const t = blockText(b).trim(); if (t) return t.split('\n')[0].replace(/^\s*(#{1,6}|[-*>]|\d+[.)])\s+/, '').replace(/[*`]/g, '').trim().slice(0, 40); } return ''; };
-const titleOf = d => (d.title || '').trim() || (d.ctitle || '').trim() || autoTitle(d) || '新規メモ';
+const dateTitle = t => { const x = new Date(t); return x.getFullYear() + '年' + (x.getMonth() + 1) + '月' + x.getDate() + '日（' + '日月火水木金土'[x.getDay()] + '）'; };
+const hasTitle = d => ['memo', 'doc'].includes(d.kind || (d.blocks[0] && d.blocks[0].type) || 'memo');
+const titleOf = d => ((d.kind || (d.blocks[0] && d.blocks[0].type)) === 'todo' ? dateTitle(d.createdAt) : '') || (d.title || '').trim() || (d.ctitle || '').trim() || autoTitle(d) || '新規メモ';
 const isEmpty = d => !(d.title || '').trim() && d.blocks.every(b => !blockText(b).trim());
 const findBlock = id => { for (const d of docs.values()) for (const b of d.blocks) if (b.id === id) return [d, b]; return [null, null]; };
 const kindOf = d => d.kind || (d.blocks[0] && d.blocks[0].type) || 'memo';
@@ -883,7 +886,7 @@ function renderDoc() {
     </header>
     <div class="scroll${solo ? ' solo' : ''}${soloMemo ? ' solo-memo' : ''}" id="blocks">
       <div class="stamp" data-stamp>${esc(stampText(d))}</div>
-      <input id="title" class="title" value="${esc(d.title)}" placeholder="${esc(d.ctitle || autoTitle(d) || 'タイトル')}" autocomplete="off">
+      ${hasTitle(d) ? `<input id="title" class="title" value="${esc(d.title)}" placeholder="${esc(d.ctitle || autoTitle(d) || 'タイトル')}" autocomplete="off" aria-label="タイトル">` : kindOf(d) === 'todo' ? `<h1 class="title">${esc(dateTitle(d.createdAt))}</h1>` : ''}
       ${d.blocks.map(b => blockHtml(d, b)).join('')}
     </div>
     ${solo ? '' : `<nav class="dock glass">${tools.map(t => `<button class="ic" data-add="${t}" aria-label="${NAME[t]}" title="${NAME[t]}">${I(t)}</button>`).join('')}</nav>`}
@@ -1092,7 +1095,8 @@ function go(view, docId) {
 }
 function openDoc(id, focusFirst) {
   go('doc', id);
-  if (focusFirst) setTimeout(() => { const el = $('#blocks textarea, #blocks .ti, #blocks [data-f="to"]'); el?.focus(); }, 40);
+  // like Notes: a new note starts in its title, then Enter (or Tab, or ↓) moves into the body
+  if (focusFirst) setTimeout(() => { const el = $('#title') || $('#blocks textarea, #blocks .ti, #blocks [data-f="to"]'); el?.focus(); }, 40);
 }
 function runCmd(raw) {
   const lmm = raw.trim().match(/^(lm|llm)(?:\s+([\s\S]+))?$/i);
@@ -1246,7 +1250,14 @@ document.addEventListener('keydown', e => {
     return;
   }
   if (t.id === 'ask' && e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); const v = t.value.trim(); if (v) { t.value = ''; talkSend(v); } return; }
-  if (t.id === 'title' && e.key === 'Enter') { e.preventDefault(); $('#blocks textarea, #blocks .ti')?.focus(); return; }
+  if (t.id === 'title' && (e.key === 'Enter' || (e.key === 'Tab' && !e.shiftKey) || e.key === 'ArrowDown')) {
+    e.preventDefault(); const el = $('#blocks textarea, #blocks .ti, #blocks [data-f="to"]');
+    if (el) { el.focus(); if (el.setSelectionRange) el.setSelectionRange(0, 0); }
+    return;
+  }
+  if (e.key === 'ArrowUp' && $('#title') && t.matches && t.matches('#blocks textarea, #blocks .ti') && t.selectionStart === 0 && t.selectionEnd === 0 && t === $('#blocks textarea, #blocks .ti')) {
+    e.preventDefault(); const ti = $('#title'); ti.focus(); ti.setSelectionRange(ti.value.length, ti.value.length); return;
+  }
   const f = t.dataset.f; if (!f) return;
   const [d, b] = ctx(t); if (!d || !b) return;
   if (f === 'text' && b.type === 'memo' && e.key === 'Enter') {
@@ -1498,6 +1509,7 @@ function boot() {
   st.folder = env.mobile ? null : '';
   st.view = (!S.token && !LS.get('setupSkip', false)) ? 'setup' : (env.inApp ? 'launch' : 'lib');
   render();
+  if (st.view === 'launch') setTimeout(() => $('#cmd')?.focus(), 60);
   if (env.inApp) macInit();
   else if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
   syncLine(GH.ok() ? '同期中…' : 'この端末だけ', GH.ok() ? undefined : null);
