@@ -467,6 +467,67 @@ body.desk .setup{width:100%;height:100%;justify-content:center;background:var(--
 .recr{position:relative;border-radius:12px}
 .recr+.recr{box-shadow:none}
 .recr+.recr::before{content:"";position:absolute;left:31px;right:4px;top:0;height:.5px;background:var(--sep)}
+
+/* ---------- closer to Apple ----------
+   Shadows are faint (the rim does the work), text buttons are regular size, and the Mac uses
+   Mac sizes (13 pt controls, 28–32 px toolbar items); the iPhone uses 44 pt round glass buttons. */
+.glass,.bar .srch,.msrch .srch{box-shadow:inset 0 1px 0 var(--lgs),inset 0 0 0 .5px var(--lgb),0 0 0 .5px var(--lgr),0 2px 10px -3px rgba(0,0,0,.09)}
+.side,body.desk .split .side{box-shadow:inset 0 1px 0 var(--lgs),inset 0 0 0 .5px var(--lgb),0 0 0 .5px var(--lgr),0 1px 6px -2px rgba(0,0,0,.06)}
+.cta,.cta2,.pill.acc,.send:not(:disabled),.nr.sel .tick{box-shadow:inset 0 1px 0 rgba(255,255,255,.32),0 0 0 .5px rgba(0,0,0,.04)}
+.m.u{box-shadow:none}
+.pill,.chip{box-shadow:inset 0 .5px 0 var(--lgs)}
+body.desk .win{box-shadow:0 0 0 .5px var(--rim),inset 0 .5px 0 var(--spec),0 6px 18px -8px rgba(0,0,0,.32)}
+.fr.on{background:var(--fill2);box-shadow:none}
+.nr.on{background:var(--fill2);box-shadow:none}
+.cap .lk.txt{font-weight:500;color:var(--ink)}
+.cap .lk.txt.strong{font-weight:600;color:var(--acc)}
+/* Mac */
+.shell:not(.mob) .bar{gap:6px}
+.shell:not(.mob) .cap{padding:2px}
+.shell:not(.mob) .cap .ic,.shell:not(.mob) .cap .back{width:32px;height:32px;padding:0;justify-content:center}
+.shell:not(.mob) .cap .ic .i,.shell:not(.mob) .cap .back .i{width:18px;height:18px}
+.shell:not(.mob) .cap .lk.txt{height:32px;padding:0 11px;font-size:13px}
+.shell:not(.mob) .bar .srch{height:32px;padding:0 11px;width:min(230px,36vw)}
+.shell:not(.mob) .bar .srch input{font-size:13px}
+.shell:not(.mob) .bar .srch .i{width:15px;height:15px}
+.shell:not(.mob) .h{font-size:15px}
+.split .sideh{font-size:11px;padding:12px 10px 4px}
+.split .fr{height:28px;font-size:13px;gap:7px;border-radius:8px}
+.split .fr .i{width:16px;height:16px}
+.split .fr small{font-size:11.5px}
+.split .gh{font-size:11.5px;padding:12px 10px 5px}
+.split .nr{padding:8px 11px;border-radius:11px}
+.split .nr .t{font-size:13.5px}
+.split .nr .s{font-size:12.5px}
+.split .nr .k .i{width:15px;height:15px}
+.shell:not(.mob) .stamp{font-size:11.5px}
+.shell:not(.mob) .title{font-size:26px}
+.shell:not(.mob) textarea.grow,.shell:not(.mob) .mdv{font-size:15px}
+.shell:not(.mob) .mdv h2{font-size:21px}
+.shell:not(.mob) .mdv h3{font-size:17px}
+.shell:not(.mob) .dock{padding:4px}
+.shell:not(.mob) .dock .ic{width:36px;height:36px}
+.shell:not(.mob) .dock .ic .i{width:19px;height:19px}
+.shell:not(.mob) .askbar{border-radius:20px;padding:5px 5px 5px 15px}
+.shell:not(.mob) #ask{font-size:14px;line-height:20px;padding:5px 0;min-height:30px;height:30px}
+.shell:not(.mob) .askbar .send{width:30px;height:30px}
+.shell:not(.mob) .askbar .send .i{width:16px;height:16px}
+.shell:not(.mob) .m{font-size:14px}
+.shell:not(.mob) .set .row{font-size:13.5px;min-height:38px}
+.shell:not(.mob) .set .gh{font-size:11.5px}
+.shell:not(.mob) .big{font-size:26px}
+.shell:not(.mob) .selbar{font-size:13px;width:min(480px,calc(100% - 24px))}
+.shell:not(.mob) .selbar .pill{height:30px;font-size:13px}
+.srow{font-size:14px;height:36px;border-radius:10px}
+body.desk .sheet .snew input,body.desk .sheet .sacts button{height:34px;font-size:13.5px}
+/* iPhone: round 44 pt glass buttons, back is a chevron */
+.mob .cap{padding:0}
+.mob .cap .ic,.mob .cap .back{width:44px;height:44px;border-radius:50%;padding:0;justify-content:center}
+.mob .cap .back .bt{display:none}
+.mob .cap .back .i{width:22px;height:22px}
+.mob .cap .lk.txt{height:44px;padding:0 16px;font-size:16px}
+.mob .cap .lk.txt + .ic{margin-left:-6px}
+@media (hover:none){.cap .ic:hover,.cap .back:hover,.cap .lk:hover{background:transparent}}
 </style>
 </head>
 <body>
@@ -1508,7 +1569,7 @@ function renderDoc() {
   const tools = BLOCKS.filter(t => t !== 'board' || canBoard());
   return `<div class="shell ${hasBoard ? 'wide' : 'narrow'}${env.mobile ? ' mob' : ''}"><div class="win">
     <header class="bar float drag">
-      <div class="cap glass">${env.mobile || !env.inApp ? `<button class="back" data-act="lib">${I('back')}${env.mobile ? 'メモ' : ''}</button>` : `<button class="ic" data-act="lib" aria-label="ライブラリ">${I('sidebar')}</button>`}</div>
+      <div class="cap glass">${env.mobile || !env.inApp ? `<button class="back" data-act="lib" aria-label="戻る">${I('back')}${env.mobile ? '<span class="bt">メモ</span>' : ''}</button>` : `<button class="ic" data-act="lib" aria-label="ライブラリ">${I('sidebar')}</button>`}</div>
       <span class="sp"></span>
       <div class="cap glass"><button class="ic${d.private ? ' on' : ''}" data-act="priv" aria-label="private" title="${d.private ? 'private（学習しない）' : '学習してよい'}">${I(d.private ? 'private' : 'unlock')}</button>
       <button class="ic" data-act="menu" aria-label="メニュー">${I('more')}</button>${closeBtn()}</div>
@@ -1679,7 +1740,7 @@ function renderLib() {
       <div class="foot" data-sync>${esc(env.syncText)}</div>
       <nav class="dockm"><button class="fab glass" data-act="new" aria-label="新規">${I('compose')}</button></nav></div></div>`;
     return `<div class="shell mob libv"><div class="win">
-      <header class="bar"><div class="cap glass"><button class="back" data-act="folders">${I('back')}フォルダ</button></div><span class="sp"></span><div class="cap glass"><button class="lk txt${st.sel ? ' strong' : ''}" data-act="selmode">${st.sel ? '完了' : '選択'}</button></div></header>
+      <header class="bar"><div class="cap glass"><button class="back" data-act="folders" aria-label="フォルダ">${I('back')}<span class="bt">フォルダ</span></button></div><span class="sp"></span><div class="cap glass"><button class="lk txt${st.sel ? ' strong' : ''}" data-act="selmode">${st.sel ? '完了' : '選択'}</button></div></header>
       <h1 class="big">${esc(st.libQ ? '検索' : folderName(st.folder))}</h1><div class="msrch">${searchBox()}</div>
       <div class="list${st.sel ? ' hasbar' : ''}" id="list">${libList()}</div>
       ${st.sel ? selBar() : `<nav class="dockm"><button class="fab glass" data-act="new" aria-label="新規">${I('compose')}</button></nav>`}</div></div>`;
@@ -1712,7 +1773,7 @@ function renderSettings() {
       ${style ? `<details class="prof"><summary>学習した文体</summary><pre>${esc(style.profile)}</pre><p><button class="lk" data-act="unlearn" style="color:#ff3b30">リセット</button></p></details>` : ''}`);
   }
   return `<div class="shell narrow libv${env.mobile ? ' mob' : ''}"><div class="win" style="background:var(--bg)">
-    <header class="bar drag"><div class="cap glass"><button class="back" data-act="lib">${I('back')}${env.mobile ? 'フォルダ' : ''}</button></div><span class="sp"></span>${env.inApp ? `<div class="cap glass">${closeBtn()}</div>` : ''}</header>
+    <header class="bar drag"><div class="cap glass"><button class="back" data-act="lib" aria-label="戻る">${I('back')}${env.mobile ? '<span class="bt">フォルダ</span>' : ''}</button></div><span class="sp"></span>${env.inApp ? `<div class="cap glass">${closeBtn()}</div>` : ''}</header>
     <h1 class="big">設定</h1><div class="set">${h}</div></div></div>`;
 }
 function renderSetup() {
