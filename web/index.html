@@ -2,7 +2,7 @@
 <html lang="ja">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Mind Note">
 <meta name="theme-color" content="#f2f2f7" media="(prefers-color-scheme: light)">
@@ -251,14 +251,17 @@ body.desk .main{background:var(--page)}
 body.web .shell.mob .list{overflow:visible}
 .gh{font-size:13px;font-weight:700;color:var(--mute);padding:14px 10px 6px}
 .grp{background:var(--page);border-radius:14px;overflow:hidden}
+.mob .grp{padding:4px}
 .mob .grp{margin:0 16px}
 .mob.libv .win{background:var(--bg)}
 .mob .list{padding:0 0 110px}
 .mob .gh{padding:16px 32px 6px}
 .nr{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:1px 10px;width:100%;text-align:left;padding:10px 12px;border-radius:10px;align-items:center}
-.mob .nr{border-radius:0;padding:11px 16px}
-.mob .nr+.nr{box-shadow:inset 16px .5px 0 var(--page),inset 0 .5px 0 var(--sep)}
+.mob .nr{border-radius:11px;padding:10px 12px}
+.mob .nr,.fl .fr{position:relative}
+.mob .nr+.nr::before{content:"";position:absolute;left:12px;right:12px;top:0;height:.5px;background:var(--sep)}
 .nr:hover{background:var(--fill)}
+@media (hover:none){.nr:hover,.fr:hover,.recr:hover,.chip:hover{background:var(--fill)}.nr:not(:active):hover,.fr:not(:active):hover{background:none}.nr:active,.fr:active{background:var(--fill2)}}
 .nr.on{background:var(--sel);box-shadow:inset 0 .5px 0 var(--spec)}
 .nr .t{font-weight:700;font-size:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:flex;align-items:center;gap:5px}
 .nr .t .i{width:13px;height:13px;color:var(--mute);stroke-width:2.2}
@@ -266,14 +269,17 @@ body.web .shell.mob .list{overflow:visible}
 .nr .s b{color:var(--ink);font-weight:500;margin-right:6px;opacity:.8}
 .nr .k{grid-row:span 2;color:var(--mute);display:flex;gap:4px}
 .nr .k .i{width:16px;height:16px}
-.fl .fr{height:46px;border-radius:0;padding:0 16px;font-size:17px;gap:12px}
-.fl .fr+.fr{box-shadow:inset 46px .5px 0 var(--page),inset 0 .5px 0 var(--sep)}
+.fl .fr{height:46px;border-radius:11px;padding:0 12px;font-size:17px;gap:12px}
+.fl .fr+.fr::before{content:"";position:absolute;left:46px;right:12px;top:0;height:.5px;background:var(--sep)}
+.mob .nr:active::before,.mob .nr:active+.nr::before,.fl .fr:active::before,.fl .fr:active+.fr::before{opacity:0}
 .fl .fr .i{width:22px;height:22px}
 .fl .chev{width:16px;height:16px;color:var(--mute);stroke-width:2.2}
 .lempty{display:grid;place-items:center;gap:8px;color:var(--mute);padding:80px 20px;text-align:center}
 .lempty .i{width:48px;height:48px;stroke-width:1.1;color:var(--acc)}
-.dockm{position:fixed;left:16px;right:16px;bottom:max(14px,env(safe-area-inset-bottom));display:flex;gap:10px;z-index:8}
-.dockm .srch{flex:1;width:auto;height:48px;border-radius:99px;background:var(--glass)}
+.dockm{position:fixed;left:auto;right:16px;bottom:max(14px,env(safe-area-inset-bottom));display:flex;gap:10px;z-index:8}
+.msrch{padding:0 16px 12px}
+.msrch .srch{width:100%;height:40px;border-radius:12px}
+.mob .srch input,.mob .ask,.mob .due,.mob .sel2,.mob .row input[type=text],.mob .field,.mob .card textarea{font-size:16px}
 .dockm .fab{width:48px;height:48px;border-radius:50%;display:grid;place-items:center;color:var(--acc);flex:none}
 
 /* doc */
@@ -1016,19 +1022,19 @@ function refreshLib() {
   const l = $('#list'); if (l) l.innerHTML = libList();
   const f = $('#folders'); if (f) f.innerHTML = folderRows(env.mobile);
 }
-const searchBox = () => `<label class="srch${env.mobile ? ' glass' : ''}">${I('search')}<input id="libq" type="search" placeholder="検索" value="${esc(st.libQ)}" autocomplete="off"></label>`;
+const searchBox = () => `<label class="srch">${I('search')}<input id="libq" type="search" placeholder="検索" value="${esc(st.libQ)}" autocomplete="off"></label>`;
 function renderLib() {
   if (env.mobile) {
     if (st.folder === null) return `<div class="shell mob libv"><div class="win">
       <header class="bar"><span class="sp"></span><button class="ic" data-act="settings" aria-label="設定">${I('gear')}</button></header>
-      <h1 class="big">フォルダ</h1><div class="grp fl" id="folders">${folderRows(true)}</div>
+      <h1 class="big">フォルダ</h1><div class="msrch">${searchBox()}</div><div class="grp fl" id="folders">${folderRows(true)}</div>
       <div class="foot" data-sync>${esc(env.syncText)}</div>
-      <nav class="dockm">${searchBox()}<button class="fab glass" data-act="new" aria-label="新規">${I('compose')}</button></nav></div></div>`;
+      <nav class="dockm"><button class="fab glass" data-act="new" aria-label="新規">${I('compose')}</button></nav></div></div>`;
     return `<div class="shell mob libv"><div class="win">
       <header class="bar"><button class="back" data-act="folders">${I('back')}フォルダ</button><span class="sp"></span></header>
-      <h1 class="big">${esc(st.libQ ? '検索' : folderName(st.folder))}</h1>
+      <h1 class="big">${esc(st.libQ ? '検索' : folderName(st.folder))}</h1><div class="msrch">${searchBox()}</div>
       <div class="list" id="list">${libList()}</div>
-      <nav class="dockm">${searchBox()}<button class="fab glass" data-act="new" aria-label="新規">${I('compose')}</button></nav></div></div>`;
+      <nav class="dockm"><button class="fab glass" data-act="new" aria-label="新規">${I('compose')}</button></nav></div></div>`;
   }
   if (st.folder === null) st.folder = '';
   return `<div class="shell"><div class="win split">
@@ -1496,6 +1502,8 @@ W.addEventListener('pagehide', () => { flushAll(); });
 W.addEventListener('focus', () => syncNow());
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') syncNow(); else flushAll(); });
 W.addEventListener('online', () => syncNow());
+// iOS only shows :active (the rounded pressed highlight) when a touchstart listener exists
+document.addEventListener('touchstart', () => {}, { passive: true });
 setInterval(() => { if (document.visibilityState === 'visible') syncNow(); }, 45000);
 setInterval(() => autoOrganize(false), 60000);
 document.addEventListener('scroll', e => { const f = $('.float'); if (!f) return; const el = e.target === document ? document.scrollingElement : e.target; if (el && (el.id === 'blocks' || el === document.scrollingElement)) f.classList.toggle('edge', el.scrollTop > 6); }, true);
