@@ -236,9 +236,50 @@ fn open_path(path: String) -> Result<(), String> {
 /// Reads every note from Apple Notes (synced from the iPhone through iCloud) as JSON:
 /// id, title, HTML body, created / modified dates, folder path. Locked notes come back without a body.
 const NOTES_JXA: &str = r#"
+ObjC.import('Foundation');
 const app = Application('Notes');
+app.includeStandardAdditions = false;
+const DIR = __DIR__;
+const fm = $.NSFileManager.defaultManager;
+fm.createDirectoryAtPathWithIntermediateDirectoriesAttributesError(DIR, true, $(), $());
 const out = [], seen = {};
 const skip = /^(Recently Deleted|最近削除した項目)$/;
+const IMG = /\.(jpe?g|png|heic|heif|gif|webp|tiff?|bmp)$/i;
+const escH = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+function h32(s) { let h = 0x811c9dc5; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return (h >>> 0).toString(36); }
+// pictures inside a note come as data: URIs; each is written to a file, named after its content
+function saveData(b64, ext) {
+  const name = 'img-' + h32(b64) + b64.length.toString(36) + '.' + ext;
+  const path = DIR + '/' + name;
+  if (!fm.fileExistsAtPath(path)) {
+    const d = $.NSData.alloc.initWithBase64EncodedStringOptions(b64, $.NSDataBase64DecodingIgnoreUnknownCharacters);
+    if (!d || d.isNil() || !d.writeToFileAtomically(path, true)) return null;
+  }
+  return name;
+}
+function pictures(body) {
+  return body.replace(/<img\b[^>]*?src\s*=\s*["']data:image\/([a-z0-9.+-]+);base64,([^"']+)["'][^>]*>/gi, (m, t, b) => {
+    const ext = t.toLowerCase().replace('jpeg', 'jpg').replace('svg+xml', 'svg').replace(/[^a-z0-9]/g, '');
+    const n = saveData(b.replace(/\s+/g, ''), ext);
+    return n ? '<img src="mnimg:' + n + '">' : '<span>［画像］</span>';
+  }).replace(/<img\b[^>]*>/gi, '<span>［画像］</span>').replace(/<object[\s\S]*?<\/object>/gi, '');
+}
+// attachments that are not inside the HTML: pictures are saved with Notes' own "save", other files are named
+function attachments(note, body) {
+  let list = [];
+  try { list = note.attachments(); } catch (e) { return body; }
+  for (const a of list) {
+    let nm = ''; try { nm = a.name() || ''; } catch (e) {}
+    const m = nm.match(IMG);
+    if (!m) { if (nm) body += '<div>［添付: ' + escH(nm) + '］</div>'; continue; }
+    let id = nm; try { id = a.id(); } catch (e) {}
+    const name = 'att-' + h32(String(id)) + '.' + m[1].toLowerCase().replace('jpeg', 'jpg');
+    const path = DIR + '/' + name;
+    try { if (!fm.fileExistsAtPath(path)) app.save(a, { in: Path(path) }); } catch (e) {}
+    body += fm.fileExistsAtPath(path) ? '<div><img src="mnimg:' + name + '"></div>' : '<div>［画像: ' + escH(nm) + '］</div>';
+  }
+  return body;
+}
 function pathOf(f) {
   const parts = [f.name()];
   try { let c = f.container(); while (c && c.class && c.class() === 'folder') { parts.unshift(c.name()); c = c.container(); } } catch (e) {}
@@ -250,27 +291,64 @@ function take(f) {
   const path = pathOf(f), ns = f.notes;
   let ids = [];
   try { ids = ns.id(); } catch (e) { return; }
-  let names = [], cds = [], mds = [], locked = [], bodies = null;
+  let names = [], cds = [], mds = [], locked = [], bodies = null, atts = null;
   try { names = ns.name(); cds = ns.creationDate(); mds = ns.modificationDate(); } catch (e) {}
   try { locked = ns.passwordProtected(); } catch (e) { locked = ids.map(() => false); }
   try { bodies = ns.body(); } catch (e) { bodies = null; }
+  try { atts = ns.attachments.name(); } catch (e) { atts = null; }
   for (let i = 0; i < ids.length; i++) {
     if (seen[ids[i]]) continue; seen[ids[i]] = 1;
     let body = null;
     if (!locked[i]) { if (bodies) body = bodies[i]; else { try { body = ns[i].body(); } catch (e) { body = null; } } }
-    if (body) body = body.replace(/<img[^>]*>/gi, '<span>［画像］</span>').replace(/<object[\s\S]*?<\/object>/gi, '<span>［添付］</span>');
+    if (body) {
+      const inline = /data:image\//i.test(body);
+      body = pictures(body);
+      if (!inline && (!atts || (atts[i] && atts[i].length))) body = attachments(ns[i], body);
+    }
     out.push({ id: ids[i], name: names[i] || '', body: body, created: cds[i] ? cds[i].toISOString() : null, modified: mds[i] ? mds[i].toISOString() : null, folder: path, locked: !!locked[i] });
   }
 }
 for (const acc of app.accounts()) { let fs = []; try { fs = acc.folders(); } catch (e) {} for (const f of fs) take(f); }
-JSON.stringify(out);
+JSON.stringify({ dir: DIR, notes: out });
 "#;
+
+fn notes_media_dir() -> PathBuf {
+    home().join("Library/Application Support/dev.mindnote.app/notes-media")
+}
+
+/// Pictures taken out of Apple Notes are read back here once they are stored inside Mind Note.
+#[tauri::command]
+fn notes_media_clear() {
+    let _ = std::fs::remove_dir_all(notes_media_dir());
+}
+
+#[tauri::command]
+fn fs_read_b64(path: String) -> Result<String, String> {
+    use base64::Engine;
+    let data = std::fs::read(expand(&path)).map_err(|e| e.to_string())?;
+    Ok(base64::engine::general_purpose::STANDARD.encode(data))
+}
+
+#[tauri::command]
+fn fs_write_b64(path: String, data: String) -> Result<(), String> {
+    use base64::Engine;
+    let p = expand(&path);
+    if let Some(parent) = p.parent() {
+        std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+    }
+    let bytes = base64::engine::general_purpose::STANDARD.decode(data.trim()).map_err(|e| e.to_string())?;
+    std::fs::write(p, bytes).map_err(|e| e.to_string())
+}
 
 #[tauri::command]
 async fn apple_notes_export() -> Result<String, String> {
     tauri::async_runtime::spawn_blocking(|| {
+        let dir = notes_media_dir();
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+        let script = NOTES_JXA.replace("__DIR__", &serde_json::to_string(&dir.to_string_lossy()).unwrap());
         let out = std::process::Command::new("/usr/bin/osascript")
-            .args(["-l", "JavaScript", "-e", NOTES_JXA])
+            .args(["-l", "JavaScript", "-e", &script])
             .output()
             .map_err(|e| e.to_string())?;
         if !out.status.success() {
@@ -383,7 +461,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             win_hide, win_show, win_resize, win_on_top, set_shortcut, home_dir, fs_mkdir, fs_write, fs_read, fs_exists,
-            fs_rename, fs_trash, open_path, llm_tags, llm_chat, apple_notes_export
+            fs_rename, fs_trash, open_path, llm_tags, llm_chat, apple_notes_export, notes_media_clear, fs_read_b64, fs_write_b64
         ])
         .run(tauri::generate_context!())
         .expect("error while running Mind Note");

@@ -117,6 +117,9 @@ h1.title{margin:0 0 8px}
 textarea.grow{display:block;width:100%;border:0;background:none;resize:none;overflow:hidden;font-size:17px;line-height:1.6;padding:0;min-height:28px}
 .t-memo textarea{min-height:56px}
 .solo-memo .t-memo textarea{min-height:50vh}
+.t-memo textarea.part,.solo-memo .t-memo textarea.part{min-height:28px}
+.solo-memo .t-memo textarea.part:last-of-type{min-height:30vh}
+.th.pic{display:block;margin:8px 0 10px}
 .lbl{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--mute);margin:4px 0 6px}
 .lbl .i{width:15px;height:15px}
 
@@ -290,6 +293,15 @@ body.web .shell.mob .list{overflow:visible}
 .mdv{font-size:17px;line-height:1.8;overflow-wrap:anywhere}
 .mdv h2{font-size:24px;line-height:1.25;margin:22px 0 8px;letter-spacing:-.01em}
 .mdv h3{font-size:20px;margin:18px 0 6px}
+.thumbs{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0 4px}
+.th{padding:0;border:0;background:var(--fill);border-radius:12px;overflow:hidden;width:96px;height:96px;cursor:zoom-in;flex:none}
+.th img{width:100%;height:100%;object-fit:cover;display:block}
+.th img.miss{opacity:0}
+.mdv .pics{display:flex;flex-wrap:wrap;gap:8px}
+.th.big{width:auto;height:auto;max-width:100%;background:none}
+.th.big img{width:auto;max-width:100%;max-height:520px;height:auto;object-fit:contain;border-radius:12px}
+.zoom{position:fixed;inset:0;z-index:99;display:grid;place-items:center;background:rgba(0,0,0,.72);cursor:zoom-out;padding:24px;-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px)}
+.zoom img{max-width:100%;max-height:100%;border-radius:14px;box-shadow:0 20px 60px rgba(0,0,0,.4)}
 .mdv h4{font-size:17px;margin:14px 0 4px}
 .mdv p{margin:0 0 10px}
 .mdv ul,.mdv ol{margin:0 0 10px;padding-left:1.4em}
@@ -473,7 +485,7 @@ function blockText(b) {
   if (b.type === 'board') return (b.cards || []).map(c => c.text).filter(Boolean).join(' / ');
   return '';
 }
-const autoTitle = d => { for (const b of d.blocks) { const t = blockText(b).trim(); if (t) return t.split('\n')[0].replace(/^\s*(#{1,6}|[-*>]|\d+[.)])\s+/, '').replace(/[*`]/g, '').trim().slice(0, 40); } return ''; };
+const autoTitle = d => { for (const b of d.blocks) { const t = blockText(b).replace(/!\[\[[^\]]*\]\]/g, '').trim(); if (t) return t.split('\n')[0].replace(/^\s*(#{1,6}|[-*>]|\d+[.)])\s+/, '').replace(/[*`]/g, '').trim().slice(0, 40); } return ''; };
 const dateTitle = t => { const x = new Date(t); return x.getFullYear() + '年' + (x.getMonth() + 1) + '月' + x.getDate() + '日（' + '日月火水木金土'[x.getDay()] + '）'; };
 const hasTitle = d => ['memo', 'doc'].includes(d.kind || (d.blocks[0] && d.blocks[0].type) || 'memo');
 const titleOf = d => ((d.kind || (d.blocks[0] && d.blocks[0].type)) === 'todo' ? dateTitle(d.createdAt) : '') || (d.title || '').trim() || (d.ctitle || '').trim() || autoTitle(d) || '新規メモ';
@@ -489,7 +501,9 @@ const mainType = d => { const ts = d.blocks.map(b => b.type); return ['board', '
    Edits are pushed as one commit a few seconds after typing stops; the repo is polled for others' commits. */
 const pend = new Set(LS.get('pend', []));
 const savePend = () => LS.set('pend', [...pend]);
-const sync = Object.assign({ head: null, tree: null, branch: '', blobs: {}, md: {}, paths: [] }, LS.get('sync', {}));
+const sync = Object.assign({ head: null, tree: null, branch: '', blobs: {}, md: {}, paths: [], img: {} }, LS.get('sync', {}));
+const pendImg = new Set(LS.get('pendImg', []));
+const savePendImg = () => LS.set('pendImg', [...pendImg]);
 const saveSync = () => store('sync', sync);
 let pathSet = new Set(sync.paths || []);
 const timers = new Map();
@@ -522,7 +536,7 @@ function touch(d, meta) {
   clearTimeout(timers.get(d.id));
   timers.set(d.id, setTimeout(() => { timers.delete(d.id); const x = docs.get(d.id); if (x) { exportSoon(x); learnTick(x); } orgSoon(); schedulePush(); }, meta ? 200 : 700));
 }
-function resetSync() { sync.head = null; sync.tree = null; sync.branch = ''; sync.blobs = {}; sync.paths = []; pathSet = new Set(); saveSync(); }
+function resetSync() { sync.head = null; sync.tree = null; sync.branch = ''; sync.blobs = {}; sync.paths = []; sync.img = {}; pathSet = new Set(); saveSync(); }
 const flushAll = () => { for (const [id, t] of timers) { clearTimeout(t); timers.delete(id); const x = docs.get(id); if (x) exportSoon(x); } return pushNow(); };
 function commitDelete(id) {
   const p = paths[id];
@@ -553,8 +567,13 @@ async function readTree(head) {
   const tree = await GH.api('/git/trees/' + commit.tree.sha + '?recursive=1');
   sync.tree = commit.tree.sha;
   const remote = {}, all = [];
-  for (const t of tree.tree) { if (t.type !== 'blob') continue; all.push(t.path); if (t.path.startsWith('.mindnote/docs/') && t.path.endsWith('.json')) remote[t.path] = t.sha; }
-  pathSet = new Set(all); sync.paths = all;
+  const img = {};
+  for (const t of tree.tree) {
+    if (t.type !== 'blob') continue; all.push(t.path);
+    if (t.path.startsWith('.mindnote/docs/') && t.path.endsWith('.json')) remote[t.path] = t.sha;
+    else if (t.path.startsWith('.mindnote/img/') && t.path.endsWith('.b64')) img[t.path.slice(14, -4)] = t.sha;
+  }
+  pathSet = new Set(all); sync.paths = all; sync.img = img;
   return remote;
 }
 async function fetchBlobs(shas, progress) {
@@ -629,14 +648,23 @@ let pushing = false, pushT;
 function schedulePush(ms) { clearTimeout(pushT); pushT = setTimeout(pushNow, ms || 3500); }
 async function pushNow() {
   clearTimeout(pushT);
-  if (!GH.ok() || pushing || !pend.size) return;
-  pushing = true; syncLine(pend.size > 150 ? '送信中… 残り ' + pend.size + ' 件' : '同期中…');
-  const ids = [...pend].slice(0, 150);
+  if (!GH.ok() || pushing || !(pend.size || pendImg.size)) return;
+  pushing = true; syncLine(pend.size + pendImg.size > 150 ? '送信中… 残り ' + (pend.size + pendImg.size).toLocaleString() + ' 件' : '同期中…');
+  const ids = [...pend].slice(0, 150), imgs = [];
   const revAt = Object.fromEntries(ids.map(id => [id, revOf(docs.get(id) || {})]));
   const prevMd = clone(sync.md);
   try {
     await pull();
     const entries = []; const del = p => { if (pathSet.has(p)) entries.push({ path: p, mode: '100644', type: 'blob', sha: null }); };
+    let bytes = 0;
+    for (const name of pendImg) {
+      if (bytes > 4e6 || imgs.length >= 60) break;
+      imgs.push(name);
+      if (pathSet.has('.mindnote/img/' + name + '.b64')) continue;
+      const blob = await imgBlob(name, true); if (!blob) continue;
+      const b64 = await blobB64(blob); bytes += b64.length;
+      entries.push({ path: '.mindnote/img/' + name + '.b64', mode: '100644', type: 'blob', content: b64 });
+    }
     const nextMd = Object.assign({}, sync.md);
     for (const id of ids) {
       const d = docs.get(id); const jp = '.mindnote/docs/' + id + '.json';
@@ -649,16 +677,17 @@ async function pushNow() {
       if (nextMd[id] && nextMd[id] !== mp) del(nextMd[id]);
       nextMd[id] = mp;
     }
-    if (!entries.length) { for (const id of ids) pend.delete(id); savePend(); if (!pend.size) syncLine('同期済み', true); return; }
+    if (!entries.length) { for (const id of ids) pend.delete(id); for (const n of imgs) pendImg.delete(n); savePend(); savePendImg(); if (!pend.size && !pendImg.size) syncLine('同期済み', true); return; }
     sync.md = nextMd;
-    entries.push({ path: 'Mind Note.md', mode: '100644', type: 'blob', content: indexMd() });
+    if (ids.length) entries.push({ path: 'Mind Note.md', mode: '100644', type: 'blob', content: indexMd() });
     const names = ids.map(id => docs.get(id)).filter(Boolean).map(titleOf).slice(0, 3).join('、');
     const tree = await GH.api('/git/trees', { method: 'POST', body: { base_tree: sync.tree, tree: entries } });
-    const commit = await GH.api('/git/commits', { method: 'POST', body: { message: (names || '削除') + (ids.length > 3 ? ' ほか' : '') + '（' + (env.inApp ? 'Mac' : 'iPhone') + '）', tree: tree.sha, parents: [sync.head] } });
+    const commit = await GH.api('/git/commits', { method: 'POST', body: { message: (names || (ids.length ? '削除' : '画像 ' + imgs.length + ' 枚')) + (ids.length > 3 ? ' ほか' : '') + '（' + (env.inApp ? 'Mac' : 'iPhone') + '）', tree: tree.sha, parents: [sync.head] } });
     await GH.api('/git/refs/heads/' + encodeURIComponent(sync.branch), { method: 'PATCH', body: { sha: commit.sha } });
     sync.head = commit.sha; sync.blobs = await readTree(commit.sha); saveSync();
     for (const id of ids) if (!docs.get(id) || revOf(docs.get(id)) === revAt[id]) pend.delete(id);
-    savePend(); syncLine(pend.size ? '送信中… 残り ' + pend.size + ' 件' : '同期済み', true);
+    for (const n of imgs) pendImg.delete(n);
+    savePend(); savePendImg(); syncLine(pend.size + pendImg.size ? '送信中… 残り ' + (pend.size + pendImg.size).toLocaleString() + ' 件' : '同期済み', true);
   } catch (e) {
     console.warn('push', e); sync.md = prevMd;
     syncLine(ghError(e), false);
@@ -666,7 +695,7 @@ async function pushNow() {
     else schedulePush(30000);
   } finally {
     pushing = false;
-    if (pend.size && [...pend].some(id => !ids.includes(id))) schedulePush(ids.length >= 150 ? 300 : 1500);
+    if ((pend.size && [...pend].some(id => !ids.includes(id))) || [...pendImg].some(n => !imgs.includes(n))) schedulePush(ids.length >= 150 || imgs.length ? 300 : 1500);
   }
 }
 function focusedIn() { const a = document.activeElement; return a && a !== document.body && app.contains(a) && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA'); }
@@ -676,7 +705,7 @@ function remoteRefresh(openHit) {
 }
 async function syncNow(manual) {
   if (!GH.ok()) { syncLine('この端末だけ', null); return; }
-  try { await pull(); if (pend.size) await pushNow(); }
+  try { await pull(); if (pend.size || pendImg.size) await pushNow(); }
   catch (e) { console.warn('sync', e); syncLine(ghError(e), false); if (manual) toast(ghError(e)); }
 }
 
@@ -822,6 +851,7 @@ async function exportDoc(id) {
   const old = paths[d.id];
   if (old && old !== p && await fs.exists(old).catch(() => false)) await fs.rename(old, p).catch(() => {});
   await fs.writeFile(p, mdOf(d), d.updatedAt);
+  await exportImgs(d).catch(e => console.warn('pictures', e));
   paths[d.id] = p; savePaths(); expAt[d.id] = Date.now(); indexSoon();
   return true;
 }
@@ -836,12 +866,88 @@ const indexSoon = debounce(async () => {
   await env.desk.fs.writeFile(root + '/Mind Note.md', out.join('\n'), 'utf8').catch(() => {});
 }, 4000);
 
+/* ---------- pictures ----------
+   A picture is written into a note as an Obsidian embed, ![[img-….jpg]]. The file itself lives in IndexedDB,
+   in the repo as .mindnote/img/<name>.b64, and in the Obsidian vault under attachments/. */
+const IMG_RE = /!\[\[([^\]|]+\.(?:jpe?g|png|gif|webp|heic|heif|tiff?|bmp|svg))(?:\|[^\]]*)?\]\]/gi;
+const MIME = { jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', gif: 'image/gif', webp: 'image/webp', heic: 'image/heic', heif: 'image/heif', tif: 'image/tiff', tiff: 'image/tiff', bmp: 'image/bmp', svg: 'image/svg+xml' };
+const mimeOf = n => MIME[(n.split('.').pop() || '').toLowerCase()] || 'application/octet-stream';
+const imgsIn = t => [...String(t || '').matchAll(IMG_RE)].map(m => m[1]);
+const noImg = t => String(t || '').replace(IMG_RE, '').replace(/\n{3,}/g, '\n\n');
+const b64Bytes = s => { const bin = atob(s.replace(/\s/g, '')); const u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return u; };
+const bytesB64 = u => { let out = ''; for (let i = 0; i < u.length; i += 0x8000) out += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000)); return btoa(out); };
+const blobB64 = async b => bytesB64(new Uint8Array(await b.arrayBuffer()));
+const imgURLs = new Map(), imgWait = new Map();
+async function imgBlob(name, localOnly) {
+  const have = await KV.get('img:' + name); if (have) return have;
+  if (localOnly || !GH.ok() || !sync.img[name]) return null;
+  const r = await GH.api('/git/blobs/' + sync.img[name]);
+  const blob = new Blob([b64Bytes(b64dec(r.content))], { type: mimeOf(name) });
+  KV.set('img:' + name, blob);
+  return blob;
+}
+function imgURL(name) {
+  if (imgURLs.has(name)) return Promise.resolve(imgURLs.get(name));
+  if (!imgWait.has(name)) imgWait.set(name, imgBlob(name).then(b => { const u = b ? URL.createObjectURL(b) : ''; if (u) imgURLs.set(name, u); imgWait.delete(name); return u; }, () => { imgWait.delete(name); return ''; }));
+  return imgWait.get(name);
+}
+function hydrateImgs(root) {
+  for (const el of $$('img[data-img]:not([data-ok])', root || document)) {
+    el.dataset.ok = '1';
+    imgURL(el.dataset.img).then(u => { if (u) el.src = u; else el.classList.add('miss'); });
+  }
+}
+function memoParts(text) {
+  const out = []; let buf = [];
+  for (const l of String(text || '').split('\n')) {
+    const n = imgsIn(l);
+    if (n.length && !noImg(l).trim()) { if (buf.length) out.push({ t: buf.join('\n') }); buf = []; for (const x of n) out.push({ img: x }); }
+    else buf.push(l);
+  }
+  if (buf.length) out.push({ t: buf.join('\n') });
+  if (!out.length || out[out.length - 1].img) out.push({ t: '' });
+  return out;
+}
+const partsText = el => [...el.querySelectorAll('textarea.part, .pic')].map(x => x.tagName === 'TEXTAREA' ? x.value : '![[' + x.dataset.zoom + ']]').filter(v => v !== '').join('\n');
+const imgTag = (n, cls) => `<img data-img="${esc(n)}" class="${cls}" alt="" loading="lazy">`;
+const thumbs = t => { const l = imgsIn(t); return l.length ? `<div class="thumbs">${l.map(n => `<button class="th" data-zoom="${esc(n)}" aria-label="画像を開く">${imgTag(n, '')}</button>`).join('')}</div>` : ''; };
+// shrink big photos before keeping them (long side 2048px), so years of pictures stay a sensible size
+async function shrink(bytes, ext) {
+  const blob = new Blob([bytes], { type: MIME[ext] || 'image/' + ext });
+  if (ext === 'gif' || ext === 'svg') return { blob, ext };
+  try {
+    const bm = await createImageBitmap(blob);
+    const k = Math.min(1, 2048 / Math.max(bm.width, bm.height));
+    if (k === 1 && bytes.length < 700e3 && /^(jpg|png|webp)$/.test(ext)) { bm.close && bm.close(); return { blob, ext }; }
+    const c = document.createElement('canvas'); c.width = Math.max(1, Math.round(bm.width * k)); c.height = Math.max(1, Math.round(bm.height * k));
+    const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(bm, 0, 0, c.width, c.height); bm.close && bm.close();
+    const out = await new Promise(r => c.toBlob(r, 'image/jpeg', 0.84));
+    return out && (k < 1 || out.size < blob.size || !/^(jpg|png|webp)$/.test(ext)) ? { blob: out, ext: 'jpg' } : { blob, ext };
+  } catch { return { blob, ext }; }
+}
+// Obsidian: the picture files go to <vault>/<folder>/attachments, where ![[…]] finds them
+async function exportImgs(d) {
+  if (!env.full || !S.vault) return;
+  const done = LS.get('imgx', {});
+  for (const b of d.blocks) for (const n of imgsIn(b.text)) {
+    const p = joinP(rootDir(), 'attachments') + '/' + n;
+    if (done[n] === p) continue;
+    const blob = await imgBlob(n).catch(() => null); if (!blob) continue;
+    await inv('fs_write_b64', { path: p, data: await blobB64(blob) });
+    done[n] = p; LS.set('imgx', done);
+  }
+}
+function zoom(name) {
+  const box = document.createElement('div'); box.className = 'zoom'; box.innerHTML = imgTag(name, '');
+  box.onclick = () => box.remove(); document.body.appendChild(box); hydrateImgs(box);
+}
+
 /* ---------- Apple Notes import (Mac) ----------
    Notes written on the iPhone reach the Mac's Notes app through iCloud. They are read with AppleScript
    and kept with their own created / modified dates and folders, so the library sorts exactly like before.
    Each note gets a kind from its shape: a checklist → todo, dated lines → calendar, a message → chat,
    an instruction for an AI → prompt, a long or structured text → document, everything else → memo. */
-function notesText(html) {
+function notesText(html, imap) {
   const body = new DOMParser().parseFromString('<body>' + (html || '') + '</body>', 'text/html').body;
   const out = []; let line = '';
   const flush = () => { out.push(line.replace(/ /g, ' ').replace(/\s+$/, '')); line = ''; };
@@ -853,6 +959,10 @@ function notesText(html) {
       if (c.nodeType !== 1 || c.tagName === 'STYLE' || c.tagName === 'SCRIPT') continue;
       const t = c.tagName;
       if (t === 'BR') { flush(); continue; }
+      if (t === 'IMG') {
+        const src = c.getAttribute('src') || '', n = src.startsWith('mnimg:') && imap && imap[src.slice(6)];
+        if (line.trim()) flush(); line = n ? '![[' + n + ']]' : '［画像］'; flush(); continue;
+      }
       if (t === 'A') { const h = c.getAttribute('href') || '', x = c.textContent; line += /^https?:/.test(h) && x.trim() && x.trim() !== h ? '[' + x + '](' + h + ')' : (x || h); continue; }
       if (!BLOCK.test(t)) { walk(c); continue; }
       if (line.trim()) flush(); else line = '';
@@ -903,18 +1013,23 @@ function noteKind(name, text) {
   if (text.length > 1500 || (text.match(/^#{1,3} /gm) || []).length >= 2) return 'doc';
   return 'memo';
 }
-function fromNote(note, now) {
-  const all = notesText(note.body);
-  if (!all.trim()) return null;
+function fromNote(note, now, imap) {
+  const withImg = notesText(note.body, imap);
+  if (!withImg.trim()) return null;
+  const pics = imgsIn(withImg), all = noImg(withImg).trim();
   const name = String(note.name || '').trim();
   const lines = all.split('\n');
   const first = (lines[0] || '').replace(/^#{1,3}\s+/, '').trim();
   const rest = first === name || first.startsWith(name) && name.length >= 8 ? lines.slice(1).join('\n').replace(/^\n+/, '') : all;
   const created = Date.parse(note.created) || now, updated = Math.max(Date.parse(note.modified) || created, created);
-  const kind = noteKind(name, all);
+  const kind = all ? noteKind(name, all) : 'memo';
   const titled = name && name.length <= 40 && rest !== all;
   const blocks = [];
-  if (kind === 'memo' || kind === 'doc') blocks.push({ id: nid('b'), type: kind, text: titled ? rest : all });
+  if (kind === 'memo' || kind === 'doc') {
+    // keep each picture where it was in the note
+    const wl = withImg.split('\n'), f0 = (wl[0] || '').replace(/^#{1,3}\s+/, '').trim();
+    blocks.push({ id: nid('b'), type: kind, text: (titled && (f0 === name || f0.startsWith(name)) ? wl.slice(1).join('\n').replace(/^\n+/, '') : withImg).trim() });
+  }
   else if (kind === 'pl') blocks.push({ id: nid('b'), type: 'pl', to: '', text: all, used: true });
   else if (kind === 'chat') {
     const m = all.split('\n')[0].trim().match(/^(.{1,15}?)(さん|様|さま|くん|君|ちゃん|先生|先輩|部長|課長)[、,。!！]?$/);
@@ -940,6 +1055,7 @@ function fromNote(note, now) {
     if (other.length) blocks.push({ id: nid('b'), type: 'memo', text: other.join('\n') });
     blocks.push({ id: nid('b'), type: 'cal', events });
   }
+  if (pics.length && kind !== 'memo' && kind !== 'doc') blocks.push({ id: nid('b'), type: 'memo', text: pics.map(n => '![[' + n + ']]').join('\n') });
   const id = 'd_n' + hash(String(note.id)) + hash(note.id + '#');
   const d = { id, title: (kind === 'memo' || kind === 'doc') && titled ? name : '', private: false, kind, folder: notesFolder(note.folder), blocks, createdAt: created, updatedAt: updated, rev: now, src: String(note.id), im: updated };
   d.ih = d.oh = cHash(d); d.oa = now;   // already filed: the local LLM does not refile thousands of old notes
@@ -952,12 +1068,28 @@ async function importNotes() {
   if (importing || !env.inApp) return;
   importing = true; env.impText = 'メモを読んでいます…（数分かかることがあります）'; impLine();
   try {
-    const list = JSON.parse(await inv('apple_notes_export') || '[]');
+    const got = JSON.parse(await inv('apple_notes_export') || '[]');
+    const list = Array.isArray(got) ? got : got.notes || [], dir = got.dir || '';
+    const names = [...new Set(list.flatMap(n => [...String(n.body || '').matchAll(/mnimg:([^"'\s>]+)/g)].map(m => m[1])))];
+    const imap = {}; let pics = 0;
+    for (let i = 0; i < names.length; i++) {
+      env.impText = '画像を取り込んでいます… ' + (i + 1).toLocaleString() + ' / ' + names.length.toLocaleString(); impLine();
+      const tmp = names[i];
+      try {
+        const ext0 = (tmp.split('.').pop() || 'jpg').toLowerCase();
+        const { blob, ext } = await shrink(b64Bytes(await inv('fs_read_b64', { path: dir + '/' + tmp })), ext0);
+        const name = tmp.replace(/\.[^.]+$/, '') + '.' + ext;
+        if (!await KV.get('img:' + name)) { KV.set('img:' + name, blob); pendImg.add(name); }
+        imap[tmp] = name; pics++;
+      } catch (e) { console.warn('picture', tmp, e); }
+    }
+    savePendImg();
+    env.impText = 'メモを並べています…'; impLine();
     const now = Date.now(), cnt = {}, ids = [];
     let added = 0, updated = 0, kept = 0, locked = 0;
     for (const note of list) {
       if (note.locked || note.body == null) { locked++; continue; }
-      const d = fromNote(note, now); if (!d) continue;
+      const d = fromNote(note, now, imap); if (!d) continue;
       const cur = docs.get(d.id);
       if (cur) {
         // re-importing only refreshes notes changed in Apple Notes and not edited in Mind Note since
@@ -969,8 +1101,8 @@ async function importNotes() {
     savePend(); cacheSave(); schedulePush(300);
     const parts = BLOCKS.filter(k => cnt[k]).map(k => NAME[k] + ' ' + cnt[k].toLocaleString());
     env.impText = (added || updated ? (added + updated).toLocaleString() + ' 件を読み込みました' + (parts.length ? '（' + parts.join('・') + '）' : '') : '新しいメモはありません') +
-      (kept ? '。読み込み済み ' + kept.toLocaleString() + ' 件' : '') + (locked ? '。ロック中の ' + locked + ' 件は読めません' : '');
-    impLine();
+      (pics ? '。画像 ' + pics.toLocaleString() + ' 枚' : '') + (kept ? '。読み込み済み ' + kept.toLocaleString() + ' 件' : '') + (locked ? '。ロック中の ' + locked + ' 件は読めません' : '');
+    impLine(); inv('notes_media_clear').catch(() => {});
     if (st.view === 'lib') refreshLib();
     if (env.full && S.vault) (async () => { for (const id of ids) await exportDoc(id).catch(() => {}); })();
   } catch (e) {
@@ -1027,6 +1159,7 @@ function render() {
   const v = st.view;
   app.innerHTML = v === 'setup' ? renderSetup() : v === 'launch' ? renderLaunch() : v === 'talk' ? renderTalk() : v === 'doc' ? renderDoc() : v === 'settings' ? renderSettings() : renderLib();
   for (const t of $$('textarea.grow')) grow(t);
+  hydrateImgs();
   if (v === 'talk') { const m = $('#msgs'); if (m) m.scrollTop = m.scrollHeight; }
   if (v === 'setup') { const c = $('#logo'); if (c) c.getContext('2d').drawImage(iconCanvas(176), 0, 0); }
   fitWindow();
@@ -1126,6 +1259,7 @@ function mdHtml(src) {
     else if (want) { if (!list) { out += '<' + want + '>'; list = want; } out += '<li>' + inline((ul || ol)[1]) + '</li>'; }
     else if (q) out += '<blockquote>' + inline(q[1]) + '</blockquote>';
     else if (/^\s*-{3,}\s*$/.test(line)) out += '<hr>';
+    else if (imgsIn(line).length && !noImg(line).trim()) out += '<p class="pics">' + imgsIn(line).map(n => `<button class="th big" data-zoom="${esc(n)}" aria-label="画像を開く">${imgTag(n, '')}</button>`).join('') + '</p>';
     else if (line.trim()) out += '<p>' + inline(line) + '</p>';
   }
   if (code) out += '<pre><code>' + esc(buf.join('\n')) + '</code></pre>';
@@ -1133,7 +1267,11 @@ function mdHtml(src) {
   return out;
 }
 function bodyHtml(d, b) {
-  if (b.type === 'memo') return `<textarea class="grow" data-f="text" placeholder="${d.blocks.length === 1 ? 'メモ' : ''}">${esc(b.text)}</textarea>`;
+  if (b.type === 'memo') {
+    // a memo with pictures is drawn as text, picture, text… like Apple Notes; the pieces edit one text
+    if (imgsIn(b.text).length) return memoParts(b.text).map(x => x.img ? `<button class="th big pic" data-zoom="${esc(x.img)}" aria-label="画像を開く">${imgTag(x.img, '')}</button>` : `<textarea class="grow part" rows="1" data-f="seg" aria-label="メモ">${esc(x.t)}</textarea>`).join('');
+    return `<textarea class="grow" data-f="text" placeholder="${d.blocks.length === 1 ? 'メモ' : ''}">${esc(b.text)}</textarea>`;
+  }
   if (b.type === 'todo') return `<ul>${b.items.map(it => `<li class="${it.done ? 'done' : ''}" data-i="${esc(it.id)}"><input type="checkbox" class="ck" data-f="done"${it.done ? ' checked' : ''} aria-label="完了"><input class="ti" data-f="itext" value="${esc(it.text)}" aria-label="やること"><input type="date" class="due${it.due ? '' : ' empty'}" data-f="due" value="${esc(it.due)}" aria-label="期限"></li>`).join('')}</ul><label class="addi"><span></span><input data-f="inew" aria-label="追加"></label>`;
   if (b.type === 'cal') return calHtml(d, b);
   if (b.type === 'chat') {
@@ -1145,7 +1283,7 @@ function bodyHtml(d, b) {
   if (b.type === 'doc') {
     const pv = !!st.prev[b.id]; const n = (b.text || '').replace(/\s/g, '').length;
     return `<div class="dochead"><div class="seg"><button class="${pv ? '' : 'on'}" data-act="docedit">書く</button><button class="${pv ? 'on' : ''}" data-act="docview">見る</button></div><small>${n.toLocaleString()} 字</small></div>` +
-      (pv ? `<div class="mdv">${mdHtml(b.text || '') || '<p style="color:var(--mute)">まだ何もありません</p>'}</div>` : `<textarea class="grow doct" data-f="text" placeholder="# 見出し&#10;本文はMarkdownで書けます" aria-label="文書">${esc(b.text)}</textarea>`);
+      (pv ? `<div class="mdv">${mdHtml(b.text || '') || '<p style="color:var(--mute)">まだ何もありません</p>'}</div>` : `<textarea class="grow doct" data-f="text" placeholder="# 見出し&#10;本文はMarkdownで書けます" aria-label="文書">${esc(b.text)}</textarea>${thumbs(b.text)}`);
   }
   if (b.type === 'pl') {
     return `<div class="to">To<input data-f="to" value="${esc(b.to || '')}" placeholder="Claude、ChatGPT…" aria-label="使う先"></div><div class="pbox" style="margin:10px 0 8px"><textarea class="grow" data-f="text" placeholder="プロンプトを書く" aria-label="プロンプト">${esc(b.text)}</textarea></div>
@@ -1211,7 +1349,8 @@ function libList() {
   for (const d of list) {
     const g = bucket(d.updatedAt);
     if (g !== last) { if (open) out += '</div>'; out += `<div class="gh">${g}</div><div class="grp">`; open = true; last = g; }
-    const snip = d.blocks.map(blockText).join(' ').replace(/\s+/g, ' ').trim();
+    const pc = d.blocks.reduce((a, b) => a + imgsIn(b.text).length, 0);
+    const snip = (noImg(d.blocks.map(blockText).join(' ')).replace(/\s+/g, ' ').trim()) || (pc ? '画像 ' + pc + ' 枚' : '');
     const t = titleOf(d); const s = snip.startsWith(t) ? snip.slice(t.length).trim() : snip;
     const kinds = [...new Set(d.blocks.map(b => b.type))].filter(x => x !== 'memo').slice(0, 2);
     out += `<button class="nr${!env.mobile && st.docId === d.id ? ' on' : ''}" data-open="${esc(d.id)}"><span class="t">${esc(t)}${d.private ? I('private') : ''}</span><span class="k">${kinds.map(k => I(k)).join('')}</span><span class="s"><b>${rel(d.updatedAt)}</b>${esc(s.slice(0, 80) || (d.folder ? d.folder : ''))}</span></button>`;
@@ -1394,6 +1533,7 @@ function rerenderBlock(d, b) {
   const el = $(`[data-b="${b.id}"]`); if (!el) return;
   el.outerHTML = blockHtml(d, b);
   for (const t of $$(`[data-b="${b.id}"] textarea.grow`)) grow(t);
+  hydrateImgs();
 }
 
 /* ---------- events ---------- */
@@ -1420,6 +1560,7 @@ app.addEventListener('input', e => {
   const [d, b] = ctx(t); if (!d || !b) return;
   if (t.tagName === 'TEXTAREA' && t.classList.contains('grow')) grow(t);
   if (f === 'text') { b.text = t.value; touch(d); }
+  if (f === 'seg') { b.text = partsText(t.closest('[data-b]')); touch(d); }
   else if (f === 'to') { b.to = t.value; touch(d); }
   else if (f === 'itext') { const it = b.items.find(x => x.id === t.closest('li').dataset.i); if (it) { it.text = t.value; touch(d); } }
   else if (f === 'card') { const c = b.cards.find(x => x.id === t.closest('.card').dataset.c); if (c) { c.text = t.value; touch(d); } }
@@ -1494,6 +1635,7 @@ app.addEventListener('focusout', () => {
 });
 app.addEventListener('click', async e => {
   const t = e.target;
+  const zm = t.closest('[data-zoom]'); if (zm) { zoom(zm.dataset.zoom); return; }
   const open = t.closest('[data-open]'); if (open) { openDoc(open.dataset.open); return; }
   const cmd = t.closest('[data-cmd]'); if (cmd) { runCmd(cmd.dataset.cmd); return; }
   const fl = t.closest('[data-folder]'); if (fl) { st.folder = fl.dataset.folder; st.libQ = ''; st.libN = 400; render(); return; }
