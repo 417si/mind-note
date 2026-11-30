@@ -245,6 +245,53 @@ body.web .side{background:color-mix(in srgb,var(--bg) 80%,transparent)}
 .fr small{color:var(--mute);font-size:13px}
 .fr:hover{background:var(--fill)}
 .fr.on{background:var(--fill2);box-shadow:inset 0 .5px 0 var(--spec)}
+.frw{position:relative}
+.fmore{position:absolute;right:4px;top:50%;transform:translateY(-50%);width:26px;height:26px;border-radius:8px;display:grid;place-items:center;color:var(--mute);opacity:0}
+.fmore .i{width:16px;height:16px}
+.frw:hover .fmore,.frw.edit .fmore{opacity:1}
+.fmore:hover{background:var(--fill2)}
+.frw.sub:hover .fr small{opacity:0}
+.mob .frw.edit .fr small{margin-right:30px}
+.mob .frw.edit .fmore{right:10px;color:var(--acc)}
+.fr.drop{background:var(--sel);box-shadow:inset 0 0 0 1.5px var(--acc)}
+.nr.selm{grid-template-columns:auto minmax(0,1fr) auto}
+.nr .tick{grid-row:span 2;width:22px;height:22px;border-radius:50%;border:1.5px solid var(--sep);display:grid;place-items:center;margin-right:2px}
+.nr.sel .tick{background:var(--acc);border-color:var(--acc);color:#fff}
+.nr .tick .i{width:14px;height:14px;stroke-width:2.6}
+.nr.sel{background:var(--sel)}
+.list.hasbar{padding-bottom:86px}
+.selbar{position:fixed;left:50%;transform:translateX(-50%);bottom:max(16px,env(safe-area-inset-bottom));z-index:20;display:flex;align-items:center;gap:8px;padding:8px 8px 8px 16px;border-radius:22px;width:min(560px,calc(100% - 24px));font-size:14.5px;font-weight:600}
+body.desk .selbar{bottom:28px}
+.selbar .pill{height:34px}
+.selbar .pill .i{width:16px;height:16px}
+.selbar .pill.danger{color:#ff3b30}
+.selbar button:disabled{opacity:.4}
+.mob .selbar .pill{padding:0 11px}
+.selbtn{margin-right:4px}
+.sheetbg{position:fixed;inset:0;z-index:60;background:rgba(0,0,0,.22)}
+.sheet{position:fixed;z-index:61;left:50%;top:50%;transform:translate(-50%,-50%);width:min(380px,calc(100% - 28px));max-height:calc(100% - 40px);display:flex;flex-direction:column;border-radius:24px;padding:10px 10px 12px;background:var(--glassd)}
+.mob .sheet,body:not(.desk) .sheet{top:auto;bottom:max(10px,env(safe-area-inset-bottom));transform:translateX(-50%)}
+.sheet .sh{display:flex;align-items:center;padding:4px 4px 8px 10px}
+.sheet .sh b{flex:1;font-size:16px}
+.slist{display:flex;flex-direction:column;gap:1px;overflow:auto}
+.slist.tall{max-height:min(46vh,380px)}
+.srow{display:flex;align-items:center;gap:10px;height:40px;padding:0 12px;border-radius:11px;text-align:left;font-size:15px;flex:none}
+.srow .i{width:18px;height:18px;color:var(--acc)}
+.srow span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.srow small{color:var(--mute);font-size:12.5px}
+.srow:hover{background:var(--fill)}
+.srow.on{background:var(--sel)}
+.srow.danger,.srow.danger .i{color:#ff3b30}
+.srow .ck2{color:var(--acc)}
+.snote{margin:8px 12px 4px;font-size:12.5px;color:var(--mute);line-height:1.5}
+.snew{padding:8px 4px 0}
+.snew input{width:100%;height:40px;border:0;border-radius:11px;background:var(--fill);padding:0 12px;font-size:15px}
+.mob .snew input{font-size:16px}
+.sacts{display:flex;gap:8px;padding:10px 4px 4px}
+.sacts button{flex:1;height:40px;border-radius:12px;font-weight:600;font-size:15px}
+.cta2{background:var(--acc);color:#fff}
+.ghost2{background:var(--fill)}
+.pop small{margin-left:auto;padding-left:12px;color:var(--mute);font-size:12px;max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .main{display:flex;flex-direction:column;min-height:0;background:var(--page)}
 body.desk .main{background:var(--page)}
 .srch{display:flex;align-items:center;gap:6px;height:36px;border-radius:99px;padding:0 12px;background:var(--fill);color:var(--mute);width:min(260px,40vw)}
@@ -394,6 +441,8 @@ const debounce = (fn, ms) => { let t; return (...a) => { clearTimeout(t); t = se
 /* icons, drawn in the spirit of SF Symbols */
 const P = {
   memo: '<path d="M5 6.5h14M5 11h14M5 15.5h9M5 20h5"/>',
+  check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
+  folder: '<path d="M3.5 7.5a2 2 0 0 1 2-2h4l2 2h7a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/>',
   board: '<rect x="3.5" y="4" width="17" height="15" rx="3.5"/><path d="M7 14.5c2.2-3.6 3.6-4.6 5.2-2.4s3 1.2 4.8-2.4"/>',
   todo: '<circle cx="6" cy="7" r="2"/><circle cx="6" cy="17" r="2"/><path d="M11 7h9M11 17h9"/>',
   cal: '<rect x="3.5" y="5" width="17" height="15.5" rx="3.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/>',
@@ -436,7 +485,7 @@ const S = Object.assign({ repo: '417si/mind-note-vault', token: '', vault: '', s
 const saveS = () => LS.set('settings', S);
 if (!S.keyV2) { S.shortcut = 'Control+Shift+A'; S.keyV2 = true; saveS(); }
 
-const st = { libN: 400, view: 'lib', docId: null, priv: false, talk: LS.get('talk', []), libQ: '', folder: '', menu: false, bmenu: null, cal: {}, gen: null, plBusy: null, prev: {}, stale: false };
+const st = { libN: 400, sel: null, sheet: null, fedit: false, view: 'lib', docId: null, priv: false, talk: LS.get('talk', []), libQ: '', folder: '', menu: false, bmenu: null, cal: {}, gen: null, plBusy: null, prev: {}, stale: false };
 const TA = W.__TAURI__;
 const IS_APP = !!(TA && TA.core && TA.core.invoke);
 const inv = (c, a) => TA.core.invoke(c, a || {});
@@ -485,10 +534,10 @@ function blockText(b) {
   if (b.type === 'board') return (b.cards || []).map(c => c.text).filter(Boolean).join(' / ');
   return '';
 }
-const autoTitle = d => { for (const b of d.blocks) { const t = blockText(b).replace(/!\[\[[^\]]*\]\]/g, '').trim(); if (t) return t.split('\n')[0].replace(/^\s*(#{1,6}|[-*>]|\d+[.)])\s+/, '').replace(/[*`]/g, '').trim().slice(0, 40); } return ''; };
+const autoTitle = d => { for (const b of d.blocks) { const t = (b.type === 'chat' || b.type === 'pl' ? b.text || '' : blockText(b)).replace(/!\[\[[^\]]*\]\]/g, '').trim(); if (t) return t.split('\n')[0].replace(/^\s*(#{1,6}|[-*>]|\d+[.)])\s+/, '').replace(/^\[[ xX]\]\s*/, '').replace(/[*`]/g, '').trim().slice(0, 40); } return ''; };
 const dateTitle = t => { const x = new Date(t); return x.getFullYear() + '年' + (x.getMonth() + 1) + '月' + x.getDate() + '日（' + '日月火水木金土'[x.getDay()] + '）'; };
 const hasTitle = d => ['memo', 'doc'].includes(d.kind || (d.blocks[0] && d.blocks[0].type) || 'memo');
-const titleOf = d => ((d.kind || (d.blocks[0] && d.blocks[0].type)) === 'todo' ? dateTitle(d.createdAt) : '') || (d.title || '').trim() || (d.ctitle || '').trim() || autoTitle(d) || '新規メモ';
+const titleOf = d => ((d.kind || (d.blocks[0] && d.blocks[0].type)) === 'todo' ? dateTitle(d.createdAt) : '') || (d.title || '').trim() || (d.ctitle || '').trim() || autoTitle(d) || (d.blocks.some(b => imgsIn(b.text).length) ? '画像' : '新規メモ');
 const isEmpty = d => !(d.title || '').trim() && d.blocks.every(b => !blockText(b).trim());
 const findBlock = id => { for (const d of docs.values()) for (const b of d.blocks) if (b.id === id) return [d, b]; return [null, null]; };
 const kindOf = d => d.kind || (d.blocks[0] && d.blocks[0].type) || 'memo';
@@ -740,7 +789,7 @@ const cHash = d => hash((d.title || '') + '|' + (d.private ? 1 : 0) + '|' + d.bl
 const boardHash = b => hash((b.cards || []).map(c => Math.round(c.x / 30) + ',' + Math.round(c.y / 30) + ':' + c.text).join('|'));
 const cleanFolder = f => String(f || '').split('/').map(s => s.replace(/[\\:*?"<>|#^[\]]/g, '').trim().slice(0, 24)).filter(Boolean).slice(0, 3).join('/');
 function allFolders(kind) { const s = new Set(); for (const d of docs.values()) { if (kind && kindOf(d) !== kind) continue; const ps = (d.folder || '').split('/').filter(Boolean); for (let i = 1; i <= ps.length; i++) s.add(ps.slice(0, i).join('/')); } return [...s].sort(); }
-const needsOrg = (d, force) => !isEmpty(d) && (force || Date.now() - d.updatedAt > 8000) && (!d.oh || (d.oh !== cHash(d) && Date.now() - (d.oa || 0) > 15 * 60e3));
+const needsOrg = (d, force) => !d.fixed && !isEmpty(d) && (force || Date.now() - d.updatedAt > 8000) && (!d.oh || (d.oh !== cHash(d) && Date.now() - (d.oa || 0) > 15 * 60e3));
 let orgBusy = false, orgLast = 0;
 const orgSoon = debounce(() => autoOrganize(false), 9000);
 async function autoOrganize(force) {
@@ -942,6 +991,103 @@ function zoom(name) {
   box.onclick = () => box.remove(); document.body.appendChild(box); hydrateImgs(box);
 }
 
+/* ---------- edit the library: kinds, folders, many notes at once ---------- */
+const pathKind = p => KEYOF[String(p).split('/')[0]];
+const pathRel = p => String(p).split('/').slice(1).join('/');
+function withUndo(ids, label, fn) {
+  const keep = ids.map(id => docs.get(id)).filter(Boolean).map(clone);
+  const n = fn();
+  toast(label.replace('{n}', n), { label: '取り消す', fn: () => { for (const x of keep) { docs.set(x.id, x); touch(x, true); } if (st.view === 'lib') refreshLib(); else render(); } });
+}
+// a folder path is "<kind>/<folder>": moving into another kind's folder also changes the note's kind
+function moveDocs(ids, path) {
+  const k = pathKind(path); if (!k) return 0; const rel = cleanFolder(pathRel(path)); let n = 0;
+  for (const id of ids) {
+    const d = docs.get(id); if (!d) continue;
+    if (kindOf(d) !== k) convertKind(d, k);
+    d.folder = rel; d.fixed = true; d.oh = cHash(d); touch(d, true); n++;
+  }
+  return n;
+}
+function kindDocs(ids, k) {
+  let n = 0;
+  for (const id of ids) { const d = docs.get(id); if (d && convertKind(d, k)) { d.fixed = true; touch(d, true); n++; } }
+  return n;
+}
+function renameFolder(path, to) {
+  const k = pathKind(path), from = pathRel(path), dest = cleanFolder(to); if (!k || !from || !dest || dest === from) return 0;
+  let n = 0;
+  for (const d of docs.values()) {
+    if (kindOf(d) !== k || !(d.folder === from || (d.folder || '').startsWith(from + '/'))) continue;
+    d.folder = cleanFolder(dest + d.folder.slice(from.length)); d.fixed = true; touch(d, true); n++;
+  }
+  if (st.folder === path || st.folder.startsWith(path + '/')) st.folder = NAME[k] + '/' + dest + st.folder.slice(path.length);
+  return n;
+}
+function dropFolder(path) {
+  const k = pathKind(path), from = pathRel(path); if (!k || !from) return 0;
+  const up = from.split('/').slice(0, -1).join('/'); let n = 0;
+  for (const d of docs.values()) {
+    if (kindOf(d) !== k || !(d.folder === from || (d.folder || '').startsWith(from + '/'))) continue;
+    d.folder = cleanFolder([up, d.folder.slice(from.length + 1)].filter(Boolean).join('/')); d.fixed = true; touch(d, true); n++;
+  }
+  if (st.folder === path || st.folder.startsWith(path + '/')) st.folder = [NAME[k], up].filter(Boolean).join('/');
+  return n;
+}
+function deleteDocs(ids) {
+  const keep = ids.map(id => docs.get(id)).filter(Boolean);
+  for (const d of keep) docs.delete(d.id);
+  if (keep.some(d => d.id === st.docId)) st.docId = null;
+  cacheSave(); st.sel = null; if (st.view === 'lib') render(); else go('lib');
+  toast(keep.length === 1 ? titleOf(keep[0]) + ' を削除しました' : keep.length + ' 件を削除しました', { label: '取り消す', fn: () => { for (const d of keep) docs.set(d.id, d); cacheSave(); if (st.view === 'lib') render(); } });
+  setTimeout(() => { for (const d of keep) if (!docs.has(d.id)) { docs.set(d.id, d); commitDelete(d.id); } if (st.view === 'lib') refreshLib(); }, 6200);
+}
+const selIds = () => st.sel ? [...st.sel].filter(id => docs.has(id)) : [];
+function visibleIds() {
+  const q = st.libQ.trim().toLowerCase();
+  return (q ? sortedDocs().filter(d => (titleOf(d) + ' ' + (d.folder || '') + ' ' + (d.tags || []).join(' ') + ' ' + d.blocks.map(blockText).join(' ')).toLowerCase().includes(q)) : sortedDocs().filter(d => inFolder(d, st.folder))).map(d => d.id);
+}
+function selBar() {
+  if (!st.sel) return '';
+  const n = selIds().length, dis = n ? '' : ' disabled';
+  return `<div class="selbar glass"><span>${n ? n.toLocaleString() + ' 件' : '選んでください'}</span><span class="sp"></span>
+    <button class="lk" data-act="selall">すべて</button>
+    <button class="pill" data-act="selkind"${dis}>${I('memo')}形式</button><button class="pill" data-act="selmove"${dis}>${I('lib')}移動</button><button class="pill danger" data-act="seldel"${dis}>${I('trash')}削除</button></div>`;
+}
+// sheets: a small dialog over the window
+function sheetHtml() {
+  const sh = st.sheet; if (!sh) return '';
+  const ids = sh.ids || [], one = ids.length === 1 && docs.get(ids[0]);
+  let body = '', title = '';
+  if (sh.type === 'kind') {
+    title = ids.length > 1 ? ids.length + ' 件の形式を変える' : '形式を変える';
+    const cur = one ? kindOf(one) : '';
+    body = `<div class="slist">${BLOCKS.filter(k => k !== 'board' || canBoard()).map(k => `<button class="srow${k === cur ? ' on' : ''}" data-kind="${k}">${I(k)}<span>${NAME[k]}</span>${k === cur ? I('check', 'ck2') : ''}</button>`).join('')}</div>
+      <p class="snote">中身はそのまま、形式に合わせて並べ直します</p>`;
+  } else if (sh.type === 'move') {
+    title = ids.length > 1 ? ids.length + ' 件を移動' : '移動';
+    const cur = one ? fullPath(one) : '';
+    const tree = folderTree(), roots = BLOCKS.filter(k => k !== 'board' || canBoard()).map(k => NAME[k]);
+    const nodes = [...new Set([...roots, ...tree.map(t => t.p)])].sort((a, b) => BLOCKS.indexOf(KEYOF[a.split('/')[0]]) - BLOCKS.indexOf(KEYOF[b.split('/')[0]]) || a.localeCompare(b, 'ja'));
+    const target = sh.target || cur || roots[0];
+    body = `<div class="slist tall">${nodes.map(p => { const dp = p.split('/').length - 1; return `<button class="srow${p === target ? ' on' : ''}${p === cur ? ' cur' : ''}" data-target="${esc(p)}" style="padding-left:${12 + dp * 18}px">${I(dp ? 'lib' : KEYOF[p])}<span>${esc(p.split('/').pop())}</span>${p === cur ? '<small>いまここ</small>' : ''}</button>`; }).join('')}</div>
+      <div class="snew"><input id="newfolder" placeholder="${esc(target.split('/').pop())} の中に新しいフォルダ" autocomplete="off" aria-label="新しいフォルダ"></div>
+      <div class="sacts"><button class="ghost2" data-act="sheetclose">やめる</button><button class="cta2" data-act="movedo">移動</button></div>`;
+  } else if (sh.type === 'folder') {
+    const k = pathKind(sh.path), rel = pathRel(sh.path);
+    const n = [...docs.values()].filter(d => kindOf(d) === k && (d.folder === rel || (d.folder || '').startsWith(rel + '/'))).length;
+    title = 'フォルダ';
+    body = `<div class="snew"><input id="foldername" value="${esc(rel)}" autocomplete="off" aria-label="フォルダ名"></div>
+      <p class="snote">「/」で区切ると階層になります（例: 仕事/会議）。${esc(NAME[k])} の中の ${n.toLocaleString()} 件</p>
+      <div class="sacts"><button class="ghost2" data-act="sheetclose">やめる</button><button class="cta2" data-act="renamedo">変更</button></div>
+      <div class="slist"><button class="srow" data-act="folderdrop">${I('lib')}<span>フォルダだけ削除（メモは上の階層へ）</span></button><button class="srow danger" data-act="folderdel">${I('trash')}<span>中のメモごと削除</span></button></div>`;
+  }
+  return `<div class="sheetbg" data-act="sheetclose"></div><div class="sheet glass" role="dialog" aria-label="${esc(title)}"><div class="sh"><b>${esc(title)}</b><button class="ic gray" data-act="sheetclose" aria-label="閉じる">${I('close')}</button></div>${body}</div>`;
+}
+function openSheet(sh) { st.sheet = sh; st.menu = false; st.bmenu = null; render(); setTimeout(() => $('#foldername')?.focus(), 30); }
+function closeSheet() { st.sheet = null; render(); }
+function afterEdit() { st.sheet = null; st.sel = null; render(); }
+
 /* ---------- Apple Notes import (Mac) ----------
    Notes written on the iPhone reach the Mac's Notes app through iCloud. They are read with AppleScript
    and kept with their own created / modified dates and folders, so the library sorts exactly like before.
@@ -996,6 +1142,12 @@ function dateOf(m, created) {
   if (!m[1] && new Date(y, mo - 1, da) < c - 60 * 864e5) y++;   // "1/5" written in December means next January
   return ymd(new Date(y, mo - 1, da));
 }
+const POLITE = /(です|ます|ました|ません|ませんか|でした|でしょう|でしょうか|ましょう|ましょうか|ください|下さい|ございます|ございました|いたします|致します|おります|まして|ますね|ですね|ますよ|ですよ|ますか|ですか|ませ)$/;
+function politeness(text) {
+  const segs = String(text).split(/[。！？!?\n]+/).map(x => x.replace(/[\s、・…〜~ｗw笑♪☆★()（）「」『』"'\u2600-\u27BF\u{1F300}-\u{1FAFF}]+$/u, '').trim()).filter(x => x.length >= 3 && /[ぁ-んァ-ヶ一-龠]/.test(x) && !LIST_RE.test(x));
+  const p = segs.filter(x => POLITE.test(x)).length;
+  return p >= 1 && (p / segs.length >= 0.5 || (p >= 3 && p / segs.length >= 0.3));
+}
 function noteKind(name, text) {
   const ne = text.split('\n').map(l => l.trim()).filter(Boolean);
   const n = ne.length, head = ne.slice(0, 3).join('\n');
@@ -1010,8 +1162,65 @@ function noteKind(name, text) {
   const greet = /^(お疲れ様|お疲れさま|おつかれ|お世話にな|こんにちは|こんばんは|おはよう|はじめまして|初めまして|いつもありがとう|夜分|突然の|Hi\b|Hello\b|Dear\b|Hey\b)/i.test(head) || /^.{1,15}(さん|様|さま|くん|君|ちゃん|先生|先輩|部長|課長)[、,。!！]?$/.test(ne[0]);
   const close = /(よろしくお願い|宜しくお願い|ありがとうございま|お願いします|お願いいたします|お願い致します|失礼します|失礼いたします|thanks|thank you|regards|best,|cheers)/i.test(text);
   if (greet && close && text.length <= 1200 && n <= 25) return 'chat';
-  if (text.length > 1500 || (text.match(/^#{1,3} /gm) || []).length >= 2) return 'doc';
+  const heads = (text.match(/^#{1,3} /gm) || []).length;
+  // written in です・ます: a message to someone, so chat
+  if (heads < 2 && politeness(text)) return 'chat';
+  if (text.length > 1500 || heads >= 2) return 'doc';
   return 'memo';
+}
+function blocksFor(kind, text, created, opt = {}) {
+  const pics = imgsIn(text), all = noImg(text).trim(), blocks = [];
+  if (kind === 'memo' || kind === 'doc') blocks.push({ id: nid('b'), type: kind, text: String(text).trim() });
+  else if (kind === 'pl') blocks.push({ id: nid('b'), type: 'pl', to: opt.to || '', text: all, used: !!opt.used });
+  else if (kind === 'chat') {
+    const m = all.split('\n')[0].trim().match(/^(.{1,15}?)(さん|様|さま|くん|君|ちゃん|先生|先輩|部長|課長)[、,。!！]?$/);
+    blocks.push({ id: nid('b'), type: 'chat', to: opt.to || (m ? m[1] + m[2] : ''), text: all, sent: !!opt.sent });
+  } else if (kind === 'todo') {
+    const items = [], other = [];
+    for (const l of all.split('\n')) {
+      if (!l.trim()) continue;
+      if (LIST_RE.test(l) || /^\s*-\s*\[[ xX]\]/.test(l) || opt.every) items.push({ id: nid('i'), text: l.replace(/^\s*-\s*(?=\[)/, '').replace(LIST_RE, '').replace(/^\[[ xX]\]\s*/, '').trim(), done: DONE_RE.test(l), due: '' });
+      else other.push(l);
+    }
+    if (other.length) blocks.push({ id: nid('b'), type: 'memo', text: other.join('\n') });
+    const it = items.filter(i => i.text);
+    blocks.push({ id: nid('b'), type: 'todo', items: it.length ? it : [{ id: nid('i'), text: '', done: false, due: '' }] });
+  } else if (kind === 'cal') {
+    const events = [], other = [];
+    for (const l of all.split('\n')) {
+      if (!l.trim()) continue;
+      const m = l.replace(LIST_RE, '').match(DATE_RE), date = m && dateOf(m, created);
+      if (date) events.push({ id: nid('e'), date, text: (m[4] || '').trim() || '予定' });
+      else if (events.length && other.length === 0 && /^\s/.test(l)) events[events.length - 1].text += ' ' + l.trim();
+      else other.push(l);
+    }
+    if (other.length) blocks.push({ id: nid('b'), type: 'memo', text: other.join('\n') });
+    blocks.push({ id: nid('b'), type: 'cal', events });
+  } else if (kind === 'board') {
+    const parts = all.split(/\n\s*\n|\n(?=\s*(?:[-*•・]|\d+[.)]))/).map(x => x.replace(LIST_RE, '').trim()).filter(Boolean).slice(0, 60);
+    blocks.push({ id: nid('b'), type: 'board', ox: 0, oy: 0, cards: parts.map((t, i) => ({ id: nid('c'), x: 40 + (i % 4) * 240, y: 40 + Math.floor(i / 4) * 170, text: t, color: CARDC[i % CARDC.length] })) });
+  }
+  if (pics.length && kind !== 'memo' && kind !== 'doc') blocks.push({ id: nid('b'), type: 'memo', text: pics.map(n => '![[' + n + ']]').join('\n') });
+  return blocks;
+}
+// the whole note as one text, in reading order (pictures stay as their own lines)
+function docText(d) {
+  const out = [];
+  for (const b of d.blocks) {
+    if (['memo', 'doc', 'chat', 'pl'].includes(b.type)) { if ((b.text || '').trim()) out.push(b.text.trim()); }
+    else if (b.type === 'todo') { const it = (b.items || []).filter(i => i.text.trim()), ck = it.some(i => i.done); if (it.length) out.push(it.map(i => '- ' + (ck ? '[' + (i.done ? 'x' : ' ') + '] ' : '') + i.text.trim()).join('\n')); }
+    else if (b.type === 'cal') { const ev = [...(b.events || [])].sort((a, c) => a.date.localeCompare(c.date)); if (ev.length) out.push(ev.map(e => { const [y, m, dd] = e.date.split('-'); return y + '/' + +m + '/' + +dd + ' ' + e.text; }).join('\n')); }
+    else if (b.type === 'board') { const t = (b.cards || []).map(c => c.text.trim()).filter(Boolean); if (t.length) out.push(t.map(x => '- ' + x).join('\n')); }
+  }
+  return out.join('\n\n');
+}
+function convertKind(d, k) {
+  if (kindOf(d) === k && d.blocks.length === 1 && d.blocks[0].type === k) return false;
+  const old = d.blocks.find(b => b.to);
+  const text = docText(d);
+  d.blocks = blocksFor(k, text, d.createdAt, { to: old && old.to, every: k === 'todo' && !text.split('\n').some(l => LIST_RE.test(l)) });
+  d.kind = k;
+  return true;
 }
 function fromNote(note, now, imap) {
   const withImg = notesText(note.body, imap);
@@ -1024,40 +1233,15 @@ function fromNote(note, now, imap) {
   const created = Date.parse(note.created) || now, updated = Math.max(Date.parse(note.modified) || created, created);
   const kind = all ? noteKind(name, all) : 'memo';
   const titled = name && name.length <= 40 && rest !== all;
-  const blocks = [];
+  let text = withImg;
   if (kind === 'memo' || kind === 'doc') {
-    // keep each picture where it was in the note
+    // keep each picture where it was in the note; the first line is the title
     const wl = withImg.split('\n'), f0 = (wl[0] || '').replace(/^#{1,3}\s+/, '').trim();
-    blocks.push({ id: nid('b'), type: kind, text: (titled && (f0 === name || f0.startsWith(name)) ? wl.slice(1).join('\n').replace(/^\n+/, '') : withImg).trim() });
+    if (titled && (f0 === name || f0.startsWith(name))) text = wl.slice(1).join('\n').replace(/^\n+/, '');
   }
-  else if (kind === 'pl') blocks.push({ id: nid('b'), type: 'pl', to: '', text: all, used: true });
-  else if (kind === 'chat') {
-    const m = all.split('\n')[0].trim().match(/^(.{1,15}?)(さん|様|さま|くん|君|ちゃん|先生|先輩|部長|課長)[、,。!！]?$/);
-    blocks.push({ id: nid('b'), type: 'chat', to: m ? m[1] + m[2] : '', text: all, sent: false });
-  } else if (kind === 'todo') {
-    const items = [], other = [];
-    for (const l of all.split('\n')) {
-      if (!l.trim()) continue;
-      if (LIST_RE.test(l) || /^\s*-\s*\[[ xX]\]/.test(l)) items.push({ id: nid('i'), text: l.replace(/^\s*-\s*(?=\[)/, '').replace(LIST_RE, '').replace(/^\[[ xX]\]\s*/, '').trim(), done: DONE_RE.test(l), due: '' });
-      else other.push(l);
-    }
-    if (other.length) blocks.push({ id: nid('b'), type: 'memo', text: other.join('\n') });
-    blocks.push({ id: nid('b'), type: 'todo', items: items.filter(i => i.text) });
-  } else if (kind === 'cal') {
-    const events = [], other = [];
-    for (const l of all.split('\n')) {
-      if (!l.trim()) continue;
-      const m = l.match(DATE_RE), date = m && dateOf(m, created);
-      if (date) events.push({ id: nid('e'), date, text: (m[4] || '').trim() || '予定' });
-      else if (events.length && other.length === 0 && /^\s/.test(l)) events[events.length - 1].text += ' ' + l.trim();
-      else other.push(l);
-    }
-    if (other.length) blocks.push({ id: nid('b'), type: 'memo', text: other.join('\n') });
-    blocks.push({ id: nid('b'), type: 'cal', events });
-  }
-  if (pics.length && kind !== 'memo' && kind !== 'doc') blocks.push({ id: nid('b'), type: 'memo', text: pics.map(n => '![[' + n + ']]').join('\n') });
+  const blocks = blocksFor(kind, text, created, { used: kind === 'pl' });
   const id = 'd_n' + hash(String(note.id)) + hash(note.id + '#');
-  const d = { id, title: (kind === 'memo' || kind === 'doc') && titled ? name : '', private: false, kind, folder: notesFolder(note.folder), blocks, createdAt: created, updatedAt: updated, rev: now, src: String(note.id), im: updated };
+  const d = { id, title: (kind === 'memo' || kind === 'doc') && titled ? name : '', private: false, kind, folder: notesFolder(note.folder), blocks, createdAt: created, updatedAt: updated, rev: now, src: String(note.id), im: updated, ik: kind };
   d.ih = d.oh = cHash(d); d.oa = now;   // already filed: the local LLM does not refile thousands of old notes
   return d;
 }
@@ -1093,14 +1277,15 @@ async function importNotes() {
       const cur = docs.get(d.id);
       if (cur) {
         // re-importing only refreshes notes changed in Apple Notes and not edited in Mind Note since
-        if (!(cur.im && d.im > cur.im && cHash(cur) === cur.ih)) { kept++; continue; }
+        const untouched = cHash(cur) === cur.ih && (!cur.ik || cur.kind === cur.ik) && !cur.fixed;
+        if (!untouched || (d.im <= cur.im && d.kind === cur.kind && cHash(d) === cHash(cur))) { kept++; continue; }
         d.folder = cur.folder; updated++;
       } else added++;
       docs.set(d.id, d); pend.add(d.id); ids.push(d.id); cnt[d.kind] = (cnt[d.kind] || 0) + 1;
     }
     savePend(); cacheSave(); schedulePush(300);
     const parts = BLOCKS.filter(k => cnt[k]).map(k => NAME[k] + ' ' + cnt[k].toLocaleString());
-    env.impText = (added || updated ? (added + updated).toLocaleString() + ' 件を読み込みました' + (parts.length ? '（' + parts.join('・') + '）' : '') : '新しいメモはありません') +
+    env.impText = (added ? added.toLocaleString() + ' 件を読み込みました' + (parts.length && !updated ? '（' + parts.join('・') + '）' : '') : '') + (updated ? (added ? '。' : '') + updated.toLocaleString() + ' 件を更新しました' : '') + (added || updated ? '' : '新しいメモはありません') +
       (pics ? '。画像 ' + pics.toLocaleString() + ' 枚' : '') + (kept ? '。読み込み済み ' + kept.toLocaleString() + ' 件' : '') + (locked ? '。ロック中の ' + locked + ' 件は読めません' : '');
     impLine(); inv('notes_media_clear').catch(() => {});
     if (st.view === 'lib') refreshLib();
@@ -1157,7 +1342,7 @@ function render() {
   env.mobile = isMobile();
   document.body.classList.toggle('web', !env.winOK);
   const v = st.view;
-  app.innerHTML = v === 'setup' ? renderSetup() : v === 'launch' ? renderLaunch() : v === 'talk' ? renderTalk() : v === 'doc' ? renderDoc() : v === 'settings' ? renderSettings() : renderLib();
+  app.innerHTML = (v === 'setup' ? renderSetup() : v === 'launch' ? renderLaunch() : v === 'talk' ? renderTalk() : v === 'doc' ? renderDoc() : v === 'settings' ? renderSettings() : renderLib()) + sheetHtml();
   for (const t of $$('textarea.grow')) grow(t);
   hydrateImgs();
   if (v === 'talk') { const m = $('#msgs'); if (m) m.scrollTop = m.scrollHeight; }
@@ -1233,6 +1418,8 @@ function renderDoc() {
 function menuHtml(d) {
   const it = [];
   if (env.full && S.vault) it.push(`<button data-act="obsopen">${I('doc')}Obsidianで開く</button>`);
+  it.push(`<button data-act="dockind">${I(kindOf(d))}形式を変える</button>`);
+  it.push(`<button data-act="docmove">${I('lib')}移動…<small>${esc(fullPath(d).replace(/\//g, ' › '))}</small></button>`);
   it.push(`<button data-act="copymd">${I('copy')}Markdownをコピー</button>`);
   if (!d.private && llm.ok) it.push(`<button data-act="organize">${I('wand')}いま整理する</button>`);
   it.push(`<button class="danger" data-act="deldoc">${I('trash')}削除</button>`);
@@ -1334,7 +1521,7 @@ const inFolder = (d, f) => { if (f === '') return true; if (f === '__private') r
 const folderName = f => f === '' ? 'すべてのメモ' : f === '__private' ? 'private' : f.split('/').pop();
 function folderRows(cls) {
   const all = docs.size, pv = [...docs.values()].filter(d => d.private).length;
-  const row = (f, name, n, icon, depth = 0) => `<button class="fr${!env.mobile && st.folder === f ? ' on' : ''}" data-folder="${esc(f)}" style="padding-left:${(env.mobile ? 16 : 10) + depth * 18}px">${I(icon)}<span>${esc(name)}</span><small>${n}</small>${cls ? I('chev', 'chev') : ''}</button>`;
+  const row = (f, name, n, icon, depth = 0) => `<div class="frw${depth ? ' sub' : ''}${env.mobile && st.fedit ? ' edit' : ''}"><button class="fr${!env.mobile && st.folder === f ? ' on' : ''}" data-folder="${esc(f)}" style="padding-left:${(env.mobile ? 16 : 10) + depth * 18}px">${I(icon)}<span>${esc(name)}</span><small>${n}</small>${cls && !(st.fedit && depth) ? I('chev', 'chev') : ''}</button>${depth && (!env.mobile || st.fedit) ? `<button class="fmore" data-fedit="${esc(f)}" aria-label="フォルダを編集">${I('more')}</button>` : ''}</div>`;
   return row('', 'すべてのメモ', all, 'lib') + folderTree().map(t => row(t.p, t.name, t.n, t.depth ? 'lib' : KEYOF[t.name], t.depth)).join('') + (pv ? row('__private', 'private', pv, 'private') : '');
 }
 function libList() {
@@ -1353,35 +1540,37 @@ function libList() {
     const snip = (noImg(d.blocks.map(blockText).join(' ')).replace(/\s+/g, ' ').trim()) || (pc ? '画像 ' + pc + ' 枚' : '');
     const t = titleOf(d); const s = snip.startsWith(t) ? snip.slice(t.length).trim() : snip;
     const kinds = [...new Set(d.blocks.map(b => b.type))].filter(x => x !== 'memo').slice(0, 2);
-    out += `<button class="nr${!env.mobile && st.docId === d.id ? ' on' : ''}" data-open="${esc(d.id)}"><span class="t">${esc(t)}${d.private ? I('private') : ''}</span><span class="k">${kinds.map(k => I(k)).join('')}</span><span class="s"><b>${rel(d.updatedAt)}</b>${esc(s.slice(0, 80) || (d.folder ? d.folder : ''))}</span></button>`;
+    const sel = st.sel && st.sel.has(d.id);
+    out += `<button class="nr${st.sel ? ' selm' : ''}${sel ? ' sel' : ''}${!st.sel && !env.mobile && st.docId === d.id ? ' on' : ''}" data-open="${esc(d.id)}"${env.mobile ? '' : ' draggable="true"'}>${st.sel ? `<span class="tick">${sel ? I('check') : ''}</span>` : ''}<span class="t">${esc(t)}${d.private ? I('private') : ''}</span><span class="k">${kinds.map(k => I(k)).join('')}</span><span class="s"><b>${rel(d.updatedAt)}</b>${esc(s.slice(0, 80) || (d.folder ? d.folder : ''))}</span></button>`;
   }
   return out + (open ? '</div>' : '') + (more > 0 ? `<button class="more" data-act="more">さらに表示（${more.toLocaleString()} 件）</button>` : '');
 }
 function refreshLib() {
   const l = $('#list'); if (l) l.innerHTML = libList();
+  const sb = $('.selbar'); if (sb) sb.outerHTML = selBar();
   const f = $('#folders'); if (f) f.innerHTML = folderRows(env.mobile);
 }
 const searchBox = () => `<label class="srch">${I('search')}<input id="libq" type="search" placeholder="検索" value="${esc(st.libQ)}" autocomplete="off"></label>`;
 function renderLib() {
   if (env.mobile) {
     if (st.folder === null) return `<div class="shell mob libv"><div class="win">
-      <header class="bar"><span class="sp"></span><button class="ic" data-act="settings" aria-label="設定">${I('gear')}</button></header>
+      <header class="bar"><span class="sp"></span><button class="lk" data-act="fedit">${st.fedit ? '完了' : '編集'}</button><button class="ic" data-act="settings" aria-label="設定">${I('gear')}</button></header>
       <h1 class="big">フォルダ</h1><div class="msrch">${searchBox()}</div><div class="grp fl" id="folders">${folderRows(true)}</div>
       <div class="foot" data-sync>${esc(env.syncText)}</div>
       <nav class="dockm"><button class="fab glass" data-act="new" aria-label="新規">${I('compose')}</button></nav></div></div>`;
     return `<div class="shell mob libv"><div class="win">
-      <header class="bar"><button class="back" data-act="folders">${I('back')}フォルダ</button><span class="sp"></span></header>
+      <header class="bar"><button class="back" data-act="folders">${I('back')}フォルダ</button><span class="sp"></span><button class="lk" data-act="selmode">${st.sel ? '完了' : '選択'}</button></header>
       <h1 class="big">${esc(st.libQ ? '検索' : folderName(st.folder))}</h1><div class="msrch">${searchBox()}</div>
-      <div class="list" id="list">${libList()}</div>
-      <nav class="dockm"><button class="fab glass" data-act="new" aria-label="新規">${I('compose')}</button></nav></div></div>`;
+      <div class="list${st.sel ? ' hasbar' : ''}" id="list">${libList()}</div>
+      ${st.sel ? selBar() : `<nav class="dockm"><button class="fab glass" data-act="new" aria-label="新規">${I('compose')}</button></nav>`}</div></div>`;
   }
   if (st.folder === null) st.folder = '';
   return `<div class="shell"><div class="win split">
     <aside class="side drag"><div style="height:${env.inApp ? 30 : 6}px"></div>
       <div class="sideh">フォルダ</div><div id="folders">${folderRows(false)}</div><span class="sp"></span>
       <div style="display:flex;align-items:center;gap:2px;padding-top:6px"><button class="ic gray" data-act="settings" aria-label="設定">${I('gear')}</button><span class="dotst${env.syncOK ? ' ok' : env.syncOK === false ? ' ng' : ''}" title="${esc(env.syncText)}" data-syncdot></span><span data-sync style="font-size:13px;color:var(--mute);margin-left:4px">${esc(env.syncText)}</span></div></aside>
-    <main class="main"><header class="bar drag"><b class="h" style="padding-left:8px">${esc(st.libQ ? '検索' : folderName(st.folder))}</b><span class="sp"></span>${searchBox()}<button class="ic" data-act="new" aria-label="新規">${I('compose')}</button>${closeBtn()}</header>
-      <div class="list" id="list">${libList()}</div></main>
+    <main class="main"><header class="bar drag"><b class="h" style="padding-left:8px">${esc(st.libQ ? '検索' : folderName(st.folder))}</b><span class="sp"></span><button class="lk selbtn" data-act="selmode">${st.sel ? '完了' : '選択'}</button>${searchBox()}<button class="ic" data-act="new" aria-label="新規">${I('compose')}</button>${closeBtn()}</header>
+      <div class="list${st.sel ? ' hasbar' : ''}" id="list">${libList()}</div>${selBar()}</main>
   </div></div>`;
 }
 
@@ -1585,15 +1774,38 @@ app.addEventListener('change', e => {
   if (f === 'model') { b.model = t.value; touch(d); }
 });
 const SLASH = /^\/([a-z]+)$/;
+let dragIds = null;
+app.addEventListener('dragstart', e => {
+  const r = e.target.closest && e.target.closest('.nr[data-open]'); if (!r) return;
+  const id = r.dataset.open; dragIds = st.sel && st.sel.has(id) ? selIds() : [id];
+  e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', dragIds.length + ' 件');
+});
+app.addEventListener('dragover', e => { const f = dragIds && e.target.closest && e.target.closest('.fr[data-folder]'); if (!f || !pathKind(f.dataset.folder)) return; e.preventDefault(); for (const x of $$('.fr.drop')) if (x !== f) x.classList.remove('drop'); f.classList.add('drop'); });
+app.addEventListener('dragleave', e => { const f = e.target.closest && e.target.closest('.fr'); if (f && !f.contains(e.relatedTarget)) f.classList.remove('drop'); });
+app.addEventListener('drop', e => {
+  const f = dragIds && e.target.closest && e.target.closest('.fr[data-folder]'); for (const x of $$('.fr.drop')) x.classList.remove('drop');
+  if (!f || !pathKind(f.dataset.folder)) return; e.preventDefault();
+  const ids = dragIds, p = f.dataset.folder; dragIds = null;
+  withUndo(ids, '{n} 件を「' + p.replace(/\//g, ' › ') + '」へ', () => moveDocs(ids, p)); st.sel = null; render();
+});
+app.addEventListener('dragend', () => { dragIds = null; for (const x of $$('.fr.drop')) x.classList.remove('drop'); });
+app.addEventListener('contextmenu', e => { const f = e.target.closest && e.target.closest('.frw.sub .fr'); if (!f) return; e.preventDefault(); openSheet({ type: 'folder', path: f.dataset.folder }); });
 document.addEventListener('keydown', e => {
   const t = e.target;
   if (e.key === 'Escape') {
+    if (st.sheet) { closeSheet(); return; }
+    if (st.sel) { st.sel = null; render(); return; }
     if (st.menu || st.bmenu) { st.menu = false; st.bmenu = null; render(); return; }
     e.preventDefault();
     if (env.inApp) hideWin(); else if (st.view !== 'lib') go('lib');
     return;
   }
   if (ime(e)) return;
+  if (st.sheet && e.key === 'Enter' && (t.id === 'newfolder' || t.id === 'foldername')) { e.preventDefault(); $(t.id === 'newfolder' ? '[data-act="movedo"]' : '[data-act="renamedo"]')?.click(); return; }
+  if (st.view === 'lib' && !st.sheet && !focusedIn()) {
+    if ((e.key === 'Backspace' || e.key === 'Delete') && st.sel && selIds().length) { e.preventDefault(); deleteDocs(selIds()); return; }
+    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'a') { e.preventDefault(); st.sel = new Set(visibleIds()); render(); return; }
+  }
   if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'l' && st.view !== 'setup') { e.preventDefault(); go('lib'); return; }
   if (env.inApp && (e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'w') { e.preventDefault(); hideWin(); return; }
   if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'n' && st.view !== 'setup') { e.preventDefault(); go('launch'); return; }
@@ -1636,7 +1848,21 @@ app.addEventListener('focusout', () => {
 app.addEventListener('click', async e => {
   const t = e.target;
   const zm = t.closest('[data-zoom]'); if (zm) { zoom(zm.dataset.zoom); return; }
-  const open = t.closest('[data-open]'); if (open) { openDoc(open.dataset.open); return; }
+  const kd = t.closest('[data-kind]'); if (kd && st.sheet) { const ids = st.sheet.ids, k = kd.dataset.kind; withUndo(ids, '{n} 件を ' + NAME[k] + ' にしました', () => kindDocs(ids, k)); afterEdit(); return; }
+  const tg = t.closest('[data-target]'); if (tg && st.sheet) { st.sheet.target = tg.dataset.target; const keep = $('#newfolder')?.value || ''; const sc = $('.slist.tall')?.scrollTop || 0; render(); const nf = $('#newfolder'); if (nf) nf.value = keep; const sl = $('.slist.tall'); if (sl) sl.scrollTop = sc; return; }
+  const fe = t.closest('[data-fedit]'); if (fe) { openSheet({ type: 'folder', path: fe.dataset.fedit }); return; }
+  const open = t.closest('[data-open]');
+  if (open && (st.sel || (!env.mobile && (e.metaKey || e.ctrlKey || e.shiftKey) && st.view === 'lib'))) {
+    // choose many: click in selection mode, or ⌘-click / shift-click like Finder
+    const id = open.dataset.open; if (!st.sel) { st.sel = new Set(); if (st.docId && docs.has(st.docId) && e.shiftKey) st.sel.add(st.docId); }
+    if (e.shiftKey && st.lastSel) { const v = visibleIds(), a = v.indexOf(st.lastSel), b = v.indexOf(id); if (a >= 0 && b >= 0) for (const x of v.slice(Math.min(a, b), Math.max(a, b) + 1)) st.sel.add(x); }
+    else if (st.sel.has(id)) st.sel.delete(id); else st.sel.add(id);
+    st.lastSel = id; const sc = $('#list')?.scrollTop || 0;
+    if (!$('.selbar')) render(); else refreshLib();
+    const l = $('#list'); if (l) l.scrollTop = sc;
+    return;
+  }
+  if (open) { openDoc(open.dataset.open); return; }
   const cmd = t.closest('[data-cmd]'); if (cmd) { runCmd(cmd.dataset.cmd); return; }
   const fl = t.closest('[data-folder]'); if (fl) { st.folder = fl.dataset.folder; st.libQ = ''; st.libN = 400; render(); return; }
   const ad = t.closest('[data-add]'); if (ad) { addBlocks(docs.get(st.docId), [ad.dataset.add]); return; }
@@ -1661,12 +1887,7 @@ app.addEventListener('click', async e => {
       if (blockText(b).trim()) toast('削除しました', { label: '取り消す', fn: () => { d.blocks = keep; touch(d); render(); } });
       break;
     }
-    case 'deldoc': {
-      const keep = d; docs.delete(d.id); go('lib');
-      toast(titleOf(keep), { label: '取り消す', fn: () => { docs.set(keep.id, keep); if (st.view === 'lib') render(); } });
-      setTimeout(() => { if (!docs.has(keep.id)) { docs.set(keep.id, keep); commitDelete(keep.id); } }, 6200);
-      break;
-    }
+    case 'deldoc': st.menu = false; deleteDocs([d.id]); break;
     case 'copymd': render(); navigator.clipboard?.writeText(mdOf(d)).then(() => toast('コピーしました'), () => toast('コピーできません')); break;
     case 'obsopen': render(); if (!paths[d.id]) await exportDoc(d.id).catch(() => {}); if (paths[d.id]) env.desk.shell.openPath(paths[d.id]).catch(() => toast('開けません')); break;
     case 'organize': render(); d.oh = ''; for (const x of d.blocks) x.mdh = ''; toast('整理しています…'); orgLast = 0; await autoOrganize(true); toast(fullPath(d).replace(/\//g, ' › ')); break;
@@ -1698,6 +1919,24 @@ app.addEventListener('click', async e => {
     }
     case 'skipsetup': LS.set('setupSkip', true); go(env.inApp ? 'launch' : 'lib'); break;
     case 'learn': learn(true); break;
+    case 'selmode': st.sel = st.sel ? null : new Set(); st.lastSel = null; render(); break;
+    case 'selall': { const v = visibleIds(); if (st.sel && v.every(id => st.sel.has(id))) st.sel = new Set(); else st.sel = new Set(v); refreshLib(); break; }
+    case 'selkind': openSheet({ type: 'kind', ids: selIds() }); break;
+    case 'selmove': openSheet({ type: 'move', ids: selIds() }); break;
+    case 'seldel': { const ids = selIds(); if (ids.length) deleteDocs(ids); break; }
+    case 'dockind': openSheet({ type: 'kind', ids: [d.id] }); break;
+    case 'docmove': openSheet({ type: 'move', ids: [d.id] }); break;
+    case 'sheetclose': closeSheet(); break;
+    case 'movedo': {
+      const sh = st.sheet, ids = sh.ids, one = ids.length === 1 && docs.get(ids[0]);
+      let path = sh.target || (one ? fullPath(one) : NAME.memo); const nf = cleanFolder($('#newfolder')?.value || '');
+      if (nf) path = path + '/' + nf;
+      withUndo(ids, '{n} 件を「' + path.replace(/\//g, ' › ') + '」へ', () => moveDocs(ids, path)); afterEdit(); break;
+    }
+    case 'renamedo': { const p = st.sheet.path, to = $('#foldername')?.value || ''; const ids = [...docs.values()].filter(x => inFolder(x, p)).map(x => x.id); withUndo(ids, 'フォルダを変更しました（{n} 件）', () => renameFolder(p, to)); afterEdit(); break; }
+    case 'folderdrop': { const p = st.sheet.path; const ids = [...docs.values()].filter(x => inFolder(x, p)).map(x => x.id); withUndo(ids, 'フォルダを削除しました（{n} 件は上の階層へ）', () => dropFolder(p)); afterEdit(); break; }
+    case 'folderdel': { const p = st.sheet.path; const ids = [...docs.values()].filter(x => inFolder(x, p)).map(x => x.id); st.sheet = null; if (st.folder === p || st.folder.startsWith(p + '/')) st.folder = p.split('/').slice(0, -1).join('/'); deleteDocs(ids); break; }
+    case 'fedit': st.fedit = !st.fedit; render(); break;
     case 'importnotes': importNotes(); break;
     case 'more': st.libN += 400; refreshLib(); break;
     case 'unlearn': style = null; LS.set('style', null); render(); break;

@@ -24,7 +24,8 @@
         "resizable": true,
         "skipTaskbar": true,
         "shadow": false,
-        "visibleOnAllWorkspaces": true
+        "visibleOnAllWorkspaces": true,
+        "dragDropEnabled": false
       }
     ],
     "security": {
