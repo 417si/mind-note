@@ -382,7 +382,7 @@ const I = (n, c = '') => `<svg class="i ${c}" viewBox="0 0 24 24" aria-hidden="t
 
 const BLOCKS = ['memo', 'doc', 'board', 'todo', 'cal', 'chat', 'pl'];
 const CMDS = ['memo', 'doc', 'board', 'todo', 'cal', 'chat', 'pl', 'lib', 'private', 'lm'];
-const NAME = { memo: 'memo', doc: 'doc', lm: 'lm', board: 'board', todo: 'todo', cal: 'calendar', chat: 'chat', pl: 'prompt', lib: 'library', private: 'private' };
+const NAME = { memo: 'memo', doc: 'doc', lm: 'llm', board: 'board', todo: 'todo', cal: 'calendar', chat: 'chat', pl: 'prompt', lib: 'library', private: 'private' };
 const ALIAS = { doc: 'doc', document: 'doc', docs: 'doc', lm: 'lm', llm: 'lm', memo: 'memo', note: 'memo', m: 'memo', board: 'board', whiteboard: 'board', wb: 'board', todo: 'todo', td: 'todo', task: 'todo', tasks: 'todo', calendar: 'cal', calender: 'cal', cal: 'cal', chat: 'chat', ch: 'chat', prompt: 'pl', pr: 'pl', pl: 'pl', library: 'lib', lib: 'lib', private: 'private', priv: 'private', pv: 'private' };
 const KEYOF = Object.fromEntries(Object.entries(NAME).map(([k, v]) => [v, k]));
 const MODELS = [['claude-opus-5-5', 'Opus 5.5'], ['claude-sonnet-5-5', 'Sonnet 5.5'], ['claude-haiku-5-5', 'Haiku 5.5'], ['claude-fable-5-2', 'Fable 5.2']];
@@ -830,7 +830,7 @@ function render() {
 function renderLaunch() {
   const rec = sortedDocs().slice(0, 2);
   return `<div class="shell glasswin"><div class="sq glass">
-    <div class="sqtop drag"><span class="sp"></span>${env.inApp ? `<button class="ic sm" data-cmd="lm" title="lm（ローカルLLM）" aria-label="lm">${I('lm')}</button>` : ''}<button class="ic sm${st.priv ? ' on' : ''}" data-cmd="private" title="private" aria-label="private">${I('private')}</button><button class="ic sm" data-cmd="lib" title="library" aria-label="library">${I('lib')}</button></div>
+    <div class="sqtop drag"><span class="sp"></span>${env.inApp ? `<button class="ic sm" data-cmd="lm" title="llm（ローカルLLM と話す）" aria-label="llm">${I('lm')}</button>` : ''}<button class="ic sm${st.priv ? ' on' : ''}" data-cmd="private" title="private" aria-label="private">${I('private')}</button><button class="ic sm" data-cmd="lib" title="library" aria-label="library">${I('lib')}</button></div>
     <textarea id="cmd" rows="1" placeholder="${st.priv ? 'private' : '新規'}" autocomplete="off" spellcheck="false" aria-label="種類を入力"></textarea>
     <div class="chips">${launchCmds().filter(c => BLOCKS.includes(c)).map(c => (c === 'lib' || c === 'private') ? `<button class="chip o" data-cmd="${c}" title="${NAME[c]}" aria-label="${NAME[c]}">${I(c)}</button>` : `<button class="chip" data-cmd="${c}">${I(c)}${NAME[c]}</button>`).join('')}</div>
     <div class="hint" id="hint"></div>
@@ -849,8 +849,8 @@ function hintFor(v) {
   const p = parseCmd(v);
   if (p.kind === 'empty') return '';
   if (p.kind === 'partial') return 'tab  ' + NAME[p.match];
-  if (p.kind === 'cmd') return '↩  ' + p.words.map(x => NAME[x]).join(' + ');
-  return env.inApp ? '↩  lm に話しかける' : '↩  メモ';
+  if (p.kind === 'cmd') return p.words.includes('lm') ? '↩  llm と話す' : '↩  ' + p.words.map(x => NAME[x]).join(' + ');
+  return '↩  メモに書く';
 }
 
 function renderTalk() {
@@ -1096,11 +1096,17 @@ function go(view, docId) {
 function openDoc(id, focusFirst) {
   go('doc', id);
   // like Notes: a new note starts in its title, then Enter (or Tab, or ↓) moves into the body
-  if (focusFirst) setTimeout(() => { const el = $('#title') || $('#blocks textarea, #blocks .ti, #blocks [data-f="to"]'); el?.focus(); }, 40);
+  // chat and prompt have no title: they start in the draft itself; text typed straight into the launcher continues in the memo body
+  if (focusFirst) setTimeout(() => {
+    const body = $('#blocks textarea, #blocks .ti, #blocks [data-f="calnew"]');
+    const el = focusFirst === 'end' ? body : ($('#title') || body);
+    if (!el) return; el.focus();
+    if (focusFirst === 'end' && el.setSelectionRange) { const n = el.value.length; el.setSelectionRange(n, n); }
+  }, 40);
 }
 function runCmd(raw) {
   const lmm = raw.trim().match(/^(lm|llm)(?:\s+([\s\S]+))?$/i);
-  if (lmm) { if (!env.inApp) { toast('lm は Mac で使えます'); return; } go('talk'); if (lmm[2]) talkSend(lmm[2].trim()); return; }
+  if (lmm) { if (!env.inApp) { toast('llm は Mac で使えます'); return; } go('talk'); if (lmm[2]) talkSend(lmm[2].trim()); return; }
   const p = parseCmd(raw);
   if (p.kind === 'empty') return;
   if (p.kind === 'partial') return runCmd(p.match);
@@ -1113,8 +1119,7 @@ function runCmd(raw) {
     const d = newDoc(types, priv);
     st.priv = false; openDoc(d.id, true); return;
   }
-  if (env.inApp) { go('talk'); talkSend(raw.trim()); return; }
-  const d = newDoc(['memo'], st.priv); d.blocks[0].text = raw.trim(); st.priv = false; touch(d); openDoc(d.id, true);
+  const d = newDoc(['memo'], st.priv); d.blocks[0].text = raw.trim(); st.priv = false; touch(d); openDoc(d.id, 'end');
 }
 function addBlocks(d, types, after) {
   types = types.filter(t => BLOCKS.includes(t) && (t !== 'board' || canBoard()));
@@ -1251,7 +1256,7 @@ document.addEventListener('keydown', e => {
   }
   if (t.id === 'ask' && e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); const v = t.value.trim(); if (v) { t.value = ''; talkSend(v); } return; }
   if (t.id === 'title' && (e.key === 'Enter' || (e.key === 'Tab' && !e.shiftKey) || e.key === 'ArrowDown')) {
-    e.preventDefault(); const el = $('#blocks textarea, #blocks .ti, #blocks [data-f="to"]');
+    e.preventDefault(); const el = $('#blocks textarea, #blocks .ti, #blocks [data-f="calnew"]');
     if (el) { el.focus(); if (el.setSelectionRange) el.setSelectionRange(0, 0); }
     return;
   }
