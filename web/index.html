@@ -275,6 +275,7 @@ body.web .shell.mob .list{overflow:visible}
 .fl .fr .i{width:22px;height:22px}
 .fl .chev{width:16px;height:16px;color:var(--mute);stroke-width:2.2}
 .lempty{display:grid;place-items:center;gap:8px;color:var(--mute);padding:80px 20px;text-align:center}
+.more{display:block;margin:6px auto 18px;padding:9px 16px;border-radius:12px;border:0;background:var(--fill,rgba(120,120,128,.12));color:var(--acc);font:inherit;font-size:14px;cursor:pointer}
 .lempty .i{width:48px;height:48px;stroke-width:1.1;color:var(--acc)}
 .dockm{position:fixed;left:auto;right:16px;bottom:max(14px,env(safe-area-inset-bottom));display:flex;gap:10px;z-index:8}
 .msrch{padding:0 16px 12px}
@@ -350,8 +351,32 @@ const clone = o => JSON.parse(JSON.stringify(o));
 const ime = e => e.isComposing || e.keyCode === 229;
 const LS = {
   get(k, d) { try { const v = localStorage.getItem('mindnote.' + k); return v == null ? d : JSON.parse(v); } catch { return d; } },
-  set(k, v) { try { localStorage.setItem('mindnote.' + k, JSON.stringify(v)); } catch {} }
+  set(k, v) { try { localStorage.setItem('mindnote.' + k, JSON.stringify(v)); return true; } catch { return false; } },
+  del(k) { try { localStorage.removeItem('mindnote.' + k); } catch {} }
 };
+// IndexedDB keeps the notes and the sync state: years of notes are far more than localStorage holds
+const KV = {
+  db: null,
+  open() {
+    return new Promise(res => {
+      try {
+        const r = indexedDB.open('mindnote', 1);
+        r.onupgradeneeded = () => r.result.createObjectStore('kv');
+        r.onsuccess = () => { this.db = r.result; res(true); };
+        r.onerror = r.onblocked = () => res(false);
+      } catch { res(false); }
+    });
+  },
+  get(k) {
+    return new Promise(res => {
+      if (!this.db) return res(undefined);
+      try { const q = this.db.transaction('kv').objectStore('kv').get(k); q.onsuccess = () => res(q.result); q.onerror = () => res(undefined); } catch { res(undefined); }
+    });
+  },
+  set(k, v) { if (!this.db) return false; try { this.db.transaction('kv', 'readwrite').objectStore('kv').put(v, k); return true; } catch { return false; } }
+};
+// the newest copy wins: localStorage is only written while IndexedDB is not open, and cleared once it is
+const store = (k, v) => { if (KV.set(k, v)) LS.del(k); else LS.set(k, v); };
 const debounce = (fn, ms) => { let t; return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); }; };
 
 /* icons, drawn in the spirit of SF Symbols */
@@ -399,12 +424,12 @@ const S = Object.assign({ repo: '417si/mind-note-vault', token: '', vault: '', s
 const saveS = () => LS.set('settings', S);
 if (!S.keyV2) { S.shortcut = 'Control+Shift+A'; S.keyV2 = true; saveS(); }
 
-const st = { view: 'lib', docId: null, priv: false, talk: LS.get('talk', []), libQ: '', folder: '', menu: false, bmenu: null, cal: {}, gen: null, plBusy: null, prev: {}, stale: false };
+const st = { libN: 400, view: 'lib', docId: null, priv: false, talk: LS.get('talk', []), libQ: '', folder: '', menu: false, bmenu: null, cal: {}, gen: null, plBusy: null, prev: {}, stale: false };
 const TA = W.__TAURI__;
 const IS_APP = !!(TA && TA.core && TA.core.invoke);
 const inv = (c, a) => TA.core.invoke(c, a || {});
 const shim = IS_APP ? {
-  fs: { mkdir: p => inv('fs_mkdir', { path: p }), writeFile: (p, data) => inv('fs_write', { path: p, data }), readFile: p => inv('fs_read', { path: p }), exists: p => inv('fs_exists', { path: p }), rename: (a, b) => inv('fs_rename', { from: a, to: b }) },
+  fs: { mkdir: p => inv('fs_mkdir', { path: p }), writeFile: (p, data, mtime) => inv('fs_write', { path: p, data, mtime: typeof mtime === 'number' ? mtime : null }), readFile: p => inv('fs_read', { path: p }), exists: p => inv('fs_exists', { path: p }), rename: (a, b) => inv('fs_rename', { from: a, to: b }) },
   shell: { openPath: p => inv('open_path', { path: p }), trashItem: p => inv('fs_trash', { path: p }) }
 } : null;
 const env = { desk: shim, inApp: IS_APP, winOK: IS_APP, full: IS_APP, col: null, uid: null, sample: null, mobile: false, platform: '', origin: null, wa: null, synced: false, syncText: 'この端末', syncOK: null, installState: 'unavailable', perm: {}, shortcutOK: false, lastKey: '' };
@@ -415,7 +440,7 @@ const canBoard = () => !env.mobile;
 const docs = new Map();
 for (const d of LS.get('cache', [])) if (d && d.id) docs.set(d.id, d);
 let style = LS.get('style', null);
-const cacheSave = debounce(() => LS.set('cache', [...docs.values()]), 400);
+const cacheSave = debounce(() => store('cache', [...docs.values()]), 400);
 const ymd = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
 const today = () => ymd(new Date());
 const pd = s => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); };
@@ -465,7 +490,7 @@ const mainType = d => { const ts = d.blocks.map(b => b.type); return ['board', '
 const pend = new Set(LS.get('pend', []));
 const savePend = () => LS.set('pend', [...pend]);
 const sync = Object.assign({ head: null, tree: null, branch: '', blobs: {}, md: {}, paths: [] }, LS.get('sync', {}));
-const saveSync = () => LS.set('sync', sync);
+const saveSync = () => store('sync', sync);
 let pathSet = new Set(sync.paths || []);
 const timers = new Map();
 const GH = {
@@ -532,19 +557,42 @@ async function readTree(head) {
   pathSet = new Set(all); sync.paths = all;
   return remote;
 }
+async function fetchBlobs(shas, progress) {
+  const out = {}; const [owner, name] = S.repo.split('/');
+  let gql = shas.length > 4;
+  for (let i = 0; gql && i < shas.length; i += 80) {
+    const part = shas.slice(i, i + 80);
+    try {
+      const query = 'query{repository(owner:' + JSON.stringify(owner) + ',name:' + JSON.stringify(name) + '){' + part.map((s, j) => 'b' + j + ':object(oid:"' + s + '"){...on Blob{text isTruncated}}').join(' ') + '}}';
+      const r = await fetch('https://api.github.com/graphql', { method: 'POST', cache: 'no-store', headers: { Authorization: 'Bearer ' + S.token, 'Content-Type': 'application/json' }, body: JSON.stringify({ query }) });
+      const j = r.ok ? await r.json() : null; const repo = j && j.data && j.data.repository;
+      if (!repo) { gql = false; break; }
+      part.forEach((s, k) => { const o = repo['b' + k]; if (o && typeof o.text === 'string' && !o.isTruncated) out[s] = o.text; });
+      progress && progress(Object.keys(out).length);
+    } catch { gql = false; }
+  }
+  const rest = shas.filter(s => !(s in out)); let k = 0;
+  await Promise.all(Array.from({ length: Math.min(6, rest.length) }, async () => {
+    while (k < rest.length) { const s = rest[k++]; const b = await GH.api('/git/blobs/' + s); out[s] = b64dec(b.content); progress && progress(Object.keys(out).length); }
+  }));
+  return out;
+}
 let pulling = null;
 function pull() { if (!pulling) pulling = doPull().finally(() => { pulling = null; }); return pulling; }
 async function doPull() {
   if (!GH.ok()) return false;
   const head = await headRef();
-  if (head === sync.head) { syncLine('同期済み', true); return false; }
+  // the notes cache was lost (e.g. storage cleared) while the sync state survived: read everything again
+  if (head === sync.head && !(docs.size === 0 && Object.keys(sync.blobs).length)) { syncLine('同期済み', true); return false; }
   const first = !sync.head;
   const remote = await readTree(head);
   let openHit = false, any = false;
-  for (const [p, sha] of Object.entries(remote)) {
-    if (sync.blobs[p] === sha) continue;
-    const blob = await GH.api('/git/blobs/' + sha);
-    let d; try { d = JSON.parse(b64dec(blob.content)); } catch { continue; }
+  const need = Object.entries(remote).filter(([p, sha]) => { const id = p.slice('.mindnote/docs/'.length, -5); return sync.blobs[p] !== sha || !(docs.has(id) || pend.has(id)); });
+  const total = need.length;
+  const texts = await fetchBlobs([...new Set(need.map(x => x[1]))], total > 30 ? n => syncLine('受信中… ' + n + ' / ' + total) : null);
+  for (const [, sha] of need) {
+    if (texts[sha] == null) continue;
+    let d; try { d = JSON.parse(texts[sha]); } catch { continue; }
     if (!d || !d.id) continue;
     const cur = docs.get(d.id);
     if (cur && revOf(cur) >= revOf(d)) continue;
@@ -582,8 +630,8 @@ function schedulePush(ms) { clearTimeout(pushT); pushT = setTimeout(pushNow, ms 
 async function pushNow() {
   clearTimeout(pushT);
   if (!GH.ok() || pushing || !pend.size) return;
-  pushing = true; syncLine('同期中…');
-  const ids = [...pend];
+  pushing = true; syncLine(pend.size > 150 ? '送信中… 残り ' + pend.size + ' 件' : '同期中…');
+  const ids = [...pend].slice(0, 150);
   const revAt = Object.fromEntries(ids.map(id => [id, revOf(docs.get(id) || {})]));
   const prevMd = clone(sync.md);
   try {
@@ -601,7 +649,7 @@ async function pushNow() {
       if (nextMd[id] && nextMd[id] !== mp) del(nextMd[id]);
       nextMd[id] = mp;
     }
-    if (!entries.length) { for (const id of ids) pend.delete(id); savePend(); syncLine('同期済み', true); return; }
+    if (!entries.length) { for (const id of ids) pend.delete(id); savePend(); if (!pend.size) syncLine('同期済み', true); return; }
     sync.md = nextMd;
     entries.push({ path: 'Mind Note.md', mode: '100644', type: 'blob', content: indexMd() });
     const names = ids.map(id => docs.get(id)).filter(Boolean).map(titleOf).slice(0, 3).join('、');
@@ -610,7 +658,7 @@ async function pushNow() {
     await GH.api('/git/refs/heads/' + encodeURIComponent(sync.branch), { method: 'PATCH', body: { sha: commit.sha } });
     sync.head = commit.sha; sync.blobs = await readTree(commit.sha); saveSync();
     for (const id of ids) if (!docs.get(id) || revOf(docs.get(id)) === revAt[id]) pend.delete(id);
-    savePend(); syncLine('同期済み', true);
+    savePend(); syncLine(pend.size ? '送信中… 残り ' + pend.size + ' 件' : '同期済み', true);
   } catch (e) {
     console.warn('push', e); sync.md = prevMd;
     syncLine(ghError(e), false);
@@ -618,7 +666,7 @@ async function pushNow() {
     else schedulePush(30000);
   } finally {
     pushing = false;
-    if (pend.size && [...pend].some(id => !ids.includes(id))) schedulePush(1500);
+    if (pend.size && [...pend].some(id => !ids.includes(id))) schedulePush(ids.length >= 150 ? 300 : 1500);
   }
 }
 function focusedIn() { const a = document.activeElement; return a && a !== document.body && app.contains(a) && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA'); }
@@ -763,6 +811,7 @@ function exportSoon(d) {
   clearTimeout(expTimers[d.id]); expTimers[d.id] = setTimeout(() => exportDoc(d.id).catch(e => console.warn(e)), 2500);
 }
 const rootDir = () => joinP(S.vault, S.sub);
+const savePaths = debounce(() => LS.set('paths', paths), 500);
 async function exportDoc(id) {
   const d = docs.get(id); if (!d || !env.full || !S.vault || isEmpty(d)) return false;
   if (d.private && !S.incPriv) return false;
@@ -772,8 +821,8 @@ async function exportDoc(id) {
   if (Object.entries(paths).some(([k, v]) => k !== d.id && v === p)) p = dir + '/' + name + ' ' + d.id.slice(-4) + '.md';
   const old = paths[d.id];
   if (old && old !== p && await fs.exists(old).catch(() => false)) await fs.rename(old, p).catch(() => {});
-  await fs.writeFile(p, mdOf(d), 'utf8');
-  paths[d.id] = p; LS.set('paths', paths); expAt[d.id] = Date.now(); indexSoon();
+  await fs.writeFile(p, mdOf(d), d.updatedAt);
+  paths[d.id] = p; savePaths(); expAt[d.id] = Date.now(); indexSoon();
   return true;
 }
 const indexSoon = debounce(async () => {
@@ -786,6 +835,156 @@ const indexSoon = debounce(async () => {
   await env.desk.fs.mkdir(root, { recursive: true }).catch(() => {});
   await env.desk.fs.writeFile(root + '/Mind Note.md', out.join('\n'), 'utf8').catch(() => {});
 }, 4000);
+
+/* ---------- Apple Notes import (Mac) ----------
+   Notes written on the iPhone reach the Mac's Notes app through iCloud. They are read with AppleScript
+   and kept with their own created / modified dates and folders, so the library sorts exactly like before.
+   Each note gets a kind from its shape: a checklist → todo, dated lines → calendar, a message → chat,
+   an instruction for an AI → prompt, a long or structured text → document, everything else → memo. */
+function notesText(html) {
+  const body = new DOMParser().parseFromString('<body>' + (html || '') + '</body>', 'text/html').body;
+  const out = []; let line = '';
+  const flush = () => { out.push(line.replace(/ /g, ' ').replace(/\s+$/, '')); line = ''; };
+  const BLOCK = /^(DIV|P|H[1-6]|LI|TR|UL|OL|TABLE|TBODY|THEAD|BLOCKQUOTE|PRE)$/;
+  const prefixOnly = /^\s*(#{1,3}|-( \[[ x]\])?|\d+\.)\s*$/;
+  (function walk(n) {
+    for (const c of n.childNodes) {
+      if (c.nodeType === 3) { line += c.nodeValue.replace(/[\r\n]+/g, ' '); continue; }
+      if (c.nodeType !== 1 || c.tagName === 'STYLE' || c.tagName === 'SCRIPT') continue;
+      const t = c.tagName;
+      if (t === 'BR') { flush(); continue; }
+      if (t === 'A') { const h = c.getAttribute('href') || '', x = c.textContent; line += /^https?:/.test(h) && x.trim() && x.trim() !== h ? '[' + x + '](' + h + ')' : (x || h); continue; }
+      if (!BLOCK.test(t)) { walk(c); continue; }
+      if (line.trim()) flush(); else line = '';
+      if (t === 'TR') {
+        const cells = [...c.children].map(td => td.textContent.trim().replace(/\|/g, '/'));
+        line = '| ' + cells.join(' | ') + ' |'; flush();
+        if (!c.previousElementSibling) { line = '|' + cells.map(() => ' --- |').join(''); flush(); }   // a Markdown table needs its header rule
+        continue;
+      }
+      if (/^H[1-6]$/.test(t)) line = '#'.repeat(Math.min(+t[1], 3)) + ' ';
+      if (t === 'LI') {
+        const list = c.parentElement, ol = list && list.tagName === 'OL';
+        let depth = 0; for (let e = list && list.parentElement; e && e !== body; e = e.parentElement) if (e.tagName === 'UL' || e.tagName === 'OL') depth++;
+        const check = /check/i.test((list && list.className) || '') || c.hasAttribute('data-checked');
+        const done = /checked|done/i.test(c.className || '') || c.getAttribute('data-checked') === 'true';
+        line = '  '.repeat(depth) + (ol ? ([...list.children].indexOf(c) + 1) + '. ' : '- ') + (check ? (done ? '[x] ' : '[ ] ') : '');
+      }
+      walk(c);
+      if (line.trim() && !prefixOnly.test(line)) flush(); else line = '';
+    }
+  })(body);
+  if (line.trim()) flush();
+  return out.join('\n').replace(/\n{3,}/g, '\n\n').trim();
+}
+const LIST_RE = /^\s*(?:[-*•・●○◯▪︎■□☐☑✓✔✅]|\[[ xX]\]|\d{1,2}[.)、](?!\d))\s*/;
+const DONE_RE = /^\s*(?:-\s*)?(?:☑|✓|✔|✅|\[[xX]\])/;
+const DATE_RE = /^\s*(?:(\d{4})\s*[\/.\-年]\s*)?(\d{1,2})\s*[\/.\-月]\s*(\d{1,2})\s*日?(?:\s*[（(][日月火水木金土][)）])?(?:[\s:：　、,]+(.*))?$/;
+function dateOf(m, created) {
+  const mo = +m[2], da = +m[3]; if (mo < 1 || mo > 12 || da < 1 || da > 31) return '';
+  const c = new Date(created); let y = m[1] ? +m[1] : c.getFullYear();
+  if (!m[1] && new Date(y, mo - 1, da) < c - 60 * 864e5) y++;   // "1/5" written in December means next January
+  return ymd(new Date(y, mo - 1, da));
+}
+function noteKind(name, text) {
+  const ne = text.split('\n').map(l => l.trim()).filter(Boolean);
+  const n = ne.length, head = ne.slice(0, 3).join('\n');
+  if (!n) return 'memo';
+  if (/プロンプト|prompt/i.test(name) || /^#\s*(命令書|制約条件)/m.test(text) || (/^(あなたは|You are\b|Act as\b)/im.test(head) && /(ください|下さい|出力|回答|答えて|please|output|respond|answer)/i.test(text))) return 'pl';
+  const dated = ne.filter(l => { const m = l.match(DATE_RE); return m && dateOf(m, Date.now()); }).length;
+  if (dated >= 3 && dated / n >= 0.6) return 'cal';
+  const listed = ne.filter(l => LIST_RE.test(l)), checked = ne.filter(l => /^\s*(?:-\s*)?(?:☐|□|☑|✓|✔|✅|\[[ xX]\])/.test(l)).length;
+  const avg = listed.length ? listed.reduce((a, l) => a + l.replace(LIST_RE, '').length, 0) / listed.length : 99;
+  if (checked && listed.length / n >= 0.5) return 'todo';
+  if (listed.length >= 2 && avg <= 30 && n <= 60 && (/(todo|to do|やること|やる事|タスク|買い物|買うもの|買う物|持ち物|忘れ物|チェック|準備|リスト|list)/i.test(name) ? listed.length / n >= 0.5 : listed.length / n >= 0.8 && avg <= 20 && n <= 30)) return 'todo';
+  const greet = /^(お疲れ様|お疲れさま|おつかれ|お世話にな|こんにちは|こんばんは|おはよう|はじめまして|初めまして|いつもありがとう|夜分|突然の|Hi\b|Hello\b|Dear\b|Hey\b)/i.test(head) || /^.{1,15}(さん|様|さま|くん|君|ちゃん|先生|先輩|部長|課長)[、,。!！]?$/.test(ne[0]);
+  const close = /(よろしくお願い|宜しくお願い|ありがとうございま|お願いします|お願いいたします|お願い致します|失礼します|失礼いたします|thanks|thank you|regards|best,|cheers)/i.test(text);
+  if (greet && close && text.length <= 1200 && n <= 25) return 'chat';
+  if (text.length > 1500 || (text.match(/^#{1,3} /gm) || []).length >= 2) return 'doc';
+  return 'memo';
+}
+function fromNote(note, now) {
+  const all = notesText(note.body);
+  if (!all.trim()) return null;
+  const name = String(note.name || '').trim();
+  const lines = all.split('\n');
+  const first = (lines[0] || '').replace(/^#{1,3}\s+/, '').trim();
+  const rest = first === name || first.startsWith(name) && name.length >= 8 ? lines.slice(1).join('\n').replace(/^\n+/, '') : all;
+  const created = Date.parse(note.created) || now, updated = Math.max(Date.parse(note.modified) || created, created);
+  const kind = noteKind(name, all);
+  const titled = name && name.length <= 40 && rest !== all;
+  const blocks = [];
+  if (kind === 'memo' || kind === 'doc') blocks.push({ id: nid('b'), type: kind, text: titled ? rest : all });
+  else if (kind === 'pl') blocks.push({ id: nid('b'), type: 'pl', to: '', text: all, used: true });
+  else if (kind === 'chat') {
+    const m = all.split('\n')[0].trim().match(/^(.{1,15}?)(さん|様|さま|くん|君|ちゃん|先生|先輩|部長|課長)[、,。!！]?$/);
+    blocks.push({ id: nid('b'), type: 'chat', to: m ? m[1] + m[2] : '', text: all, sent: false });
+  } else if (kind === 'todo') {
+    const items = [], other = [];
+    for (const l of all.split('\n')) {
+      if (!l.trim()) continue;
+      if (LIST_RE.test(l) || /^\s*-\s*\[[ xX]\]/.test(l)) items.push({ id: nid('i'), text: l.replace(/^\s*-\s*(?=\[)/, '').replace(LIST_RE, '').replace(/^\[[ xX]\]\s*/, '').trim(), done: DONE_RE.test(l), due: '' });
+      else other.push(l);
+    }
+    if (other.length) blocks.push({ id: nid('b'), type: 'memo', text: other.join('\n') });
+    blocks.push({ id: nid('b'), type: 'todo', items: items.filter(i => i.text) });
+  } else if (kind === 'cal') {
+    const events = [], other = [];
+    for (const l of all.split('\n')) {
+      if (!l.trim()) continue;
+      const m = l.match(DATE_RE), date = m && dateOf(m, created);
+      if (date) events.push({ id: nid('e'), date, text: (m[4] || '').trim() || '予定' });
+      else if (events.length && other.length === 0 && /^\s/.test(l)) events[events.length - 1].text += ' ' + l.trim();
+      else other.push(l);
+    }
+    if (other.length) blocks.push({ id: nid('b'), type: 'memo', text: other.join('\n') });
+    blocks.push({ id: nid('b'), type: 'cal', events });
+  }
+  const id = 'd_n' + hash(String(note.id)) + hash(note.id + '#');
+  const d = { id, title: (kind === 'memo' || kind === 'doc') && titled ? name : '', private: false, kind, folder: notesFolder(note.folder), blocks, createdAt: created, updatedAt: updated, rev: now, src: String(note.id), im: updated };
+  d.ih = d.oh = cHash(d); d.oa = now;   // already filed: the local LLM does not refile thousands of old notes
+  return d;
+}
+// Apple's default folder ("Notes" / "メモ") holds unfiled notes; other folders keep their names and nesting
+const notesFolder = f => cleanFolder(String(f || '').split('/').filter((x, i) => !(i === 0 && /^(Notes|メモ|ノート)$/i.test(x))).join('/'));
+let importing = false;
+async function importNotes() {
+  if (importing || !env.inApp) return;
+  importing = true; env.impText = 'メモを読んでいます…（数分かかることがあります）'; impLine();
+  try {
+    const list = JSON.parse(await inv('apple_notes_export') || '[]');
+    const now = Date.now(), cnt = {}, ids = [];
+    let added = 0, updated = 0, kept = 0, locked = 0;
+    for (const note of list) {
+      if (note.locked || note.body == null) { locked++; continue; }
+      const d = fromNote(note, now); if (!d) continue;
+      const cur = docs.get(d.id);
+      if (cur) {
+        // re-importing only refreshes notes changed in Apple Notes and not edited in Mind Note since
+        if (!(cur.im && d.im > cur.im && cHash(cur) === cur.ih)) { kept++; continue; }
+        d.folder = cur.folder; updated++;
+      } else added++;
+      docs.set(d.id, d); pend.add(d.id); ids.push(d.id); cnt[d.kind] = (cnt[d.kind] || 0) + 1;
+    }
+    savePend(); cacheSave(); schedulePush(300);
+    const parts = BLOCKS.filter(k => cnt[k]).map(k => NAME[k] + ' ' + cnt[k].toLocaleString());
+    env.impText = (added || updated ? (added + updated).toLocaleString() + ' 件を読み込みました' + (parts.length ? '（' + parts.join('・') + '）' : '') : '新しいメモはありません') +
+      (kept ? '。読み込み済み ' + kept.toLocaleString() + ' 件' : '') + (locked ? '。ロック中の ' + locked + ' 件は読めません' : '');
+    impLine();
+    if (st.view === 'lib') refreshLib();
+    if (env.full && S.vault) (async () => { for (const id of ids) await exportDoc(id).catch(() => {}); })();
+  } catch (e) {
+    const m = String(e && e.message || e);
+    env.impText = /-1743|-10004|not allowed|not authori[sz]ed|許可/i.test(m)
+      ? 'メモへのアクセスが許可されていません。システム設定 › プライバシーとセキュリティ › オートメーション で Mind Note の「メモ」をオンにしてください'
+      : /-1712|timed? ?out|タイムアウト/i.test(m) ? 'メモアプリの応答が遅すぎました。メモアプリを開いてから、もう一度お試しください' : '読み込めませんでした：' + m.slice(0, 160);
+    impLine();
+  } finally { importing = false; impLine(); }
+}
+function impLine() {
+  for (const el of $$('[data-imp]')) el.textContent = env.impText || '';
+  for (const el of $$('[data-act="importnotes"]')) { el.disabled = importing; el.textContent = importing ? '読み込み中…' : '読み込む'; }
+}
 
 /* ---------- learning (private is never read) ---------- */
 let learning = false, sinceLearn = 0;
@@ -1008,6 +1207,7 @@ function libList() {
   const n = new Date(); const t0 = new Date(n.getFullYear(), n.getMonth(), n.getDate()).getTime();
   const bucket = t => t >= t0 ? '今日' : t >= t0 - 864e5 ? '昨日' : t >= t0 - 7 * 864e5 ? '過去7日間' : t >= t0 - 30 * 864e5 ? '過去30日間' : (new Date(t).getFullYear()) + '年';
   let last = '', out = '', open = false;
+  const more = list.length - st.libN; list = list.slice(0, st.libN);
   for (const d of list) {
     const g = bucket(d.updatedAt);
     if (g !== last) { if (open) out += '</div>'; out += `<div class="gh">${g}</div><div class="grp">`; open = true; last = g; }
@@ -1016,7 +1216,7 @@ function libList() {
     const kinds = [...new Set(d.blocks.map(b => b.type))].filter(x => x !== 'memo').slice(0, 2);
     out += `<button class="nr${!env.mobile && st.docId === d.id ? ' on' : ''}" data-open="${esc(d.id)}"><span class="t">${esc(t)}${d.private ? I('private') : ''}</span><span class="k">${kinds.map(k => I(k)).join('')}</span><span class="s"><b>${rel(d.updatedAt)}</b>${esc(s.slice(0, 80) || (d.folder ? d.folder : ''))}</span></button>`;
   }
-  return out + (open ? '</div>' : '');
+  return out + (open ? '</div>' : '') + (more > 0 ? `<button class="more" data-act="more">さらに表示（${more.toLocaleString()} 件）</button>` : '');
 }
 function refreshLib() {
   const l = $('#list'); if (l) l.innerHTML = libList();
@@ -1055,6 +1255,7 @@ function renderSettings() {
     <div class="row"><a class="lk" href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener" style="color:var(--acc);text-decoration:none">トークンを作る</a></div>`);
   if (env.inApp) {
     h += g('Obsidian', `<div class="row"><span>保管庫</span><input type="text" data-s="vault" value="${esc(S.vault)}" aria-label="保管庫"></div><div class="row"><span>フォルダ</span><input type="text" data-s="sub" value="${esc(S.sub)}" aria-label="フォルダ"></div><div class="row"><span style="flex:1">private も書き出す</span>${sw('incPriv', S.incPriv)}</div><div class="row"><button class="lk" data-act="openvault">Finderで開く</button><span class="sp"></span><button class="lk" data-act="exportall">すべて書き出す</button></div>`);
+    h += g('Apple メモ', `<div class="row"><span style="flex:1">iPhone のメモを読み込む</span><button class="lk" data-act="importnotes"${importing ? ' disabled' : ''}>${importing ? '読み込み中…' : '読み込む'}</button></div><div class="row"><span class="v" data-imp style="white-space:normal;text-align:left;line-height:1.4;font-size:13px">${esc(env.impText || '書いた日付とフォルダはそのまま。memo・todo・chat などに自動で分けます')}</span></div>`);
     h += g('ウインドウ', `<div class="row"><span style="flex:1">いつも手前に表示</span>${sw('onTop', S.onTop)}</div>`);
     h += g('ショートカット', `<div class="row"><span class="dotst${env.shortcutOK ? ' ok' : ''}"></span><span style="flex:1">呼び出し</span><select class="sel2" data-s="shortcut" aria-label="ショートカット">${SHORTCUTS.map(k => `<option value="${k}"${k === S.shortcut ? ' selected' : ''}>${fmtKey(k)}</option>`).join('')}</select></div>`);
     h += g('ローカルLLM（lm）', `<div class="row"><span class="dotst${llm.ok ? ' ok' : ''}"></span><span style="flex:1">Ollama</span>${llm.models.length ? `<select class="sel2" data-s="model" aria-label="モデル">${llm.models.map(m => `<option${m === S.model ? ' selected' : ''}>${esc(m)}</option>`).join('')}</select>` : `<a class="lk" href="https://ollama.com/download" target="_blank" rel="noopener" style="color:var(--acc);text-decoration:none">入手</a>`}</div>
@@ -1209,7 +1410,7 @@ app.addEventListener('input', e => {
   }
   if (t.id === 'ask') { t.style.height = 'auto'; t.style.height = Math.min(t.scrollHeight, 150) + 'px'; return; }
   if (t.id === 'libq') {
-    st.libQ = t.value;
+    st.libQ = t.value; st.libN = 400;
     if (env.mobile && st.folder === null) { st.folder = ''; render(); const q = $('#libq'); q.focus(); q.setSelectionRange(q.value.length, q.value.length); return; }
     $('#list').innerHTML = libList(); const h = $('.main .h, .big'); if (h) h.textContent = st.libQ ? '検索' : folderName(st.folder); return;
   }
@@ -1295,7 +1496,7 @@ app.addEventListener('click', async e => {
   const t = e.target;
   const open = t.closest('[data-open]'); if (open) { openDoc(open.dataset.open); return; }
   const cmd = t.closest('[data-cmd]'); if (cmd) { runCmd(cmd.dataset.cmd); return; }
-  const fl = t.closest('[data-folder]'); if (fl) { st.folder = fl.dataset.folder; st.libQ = ''; render(); return; }
+  const fl = t.closest('[data-folder]'); if (fl) { st.folder = fl.dataset.folder; st.libQ = ''; st.libN = 400; render(); return; }
   const ad = t.closest('[data-add]'); if (ad) { addBlocks(docs.get(st.docId), [ad.dataset.add]); return; }
   const a = t.closest('[data-act]');
   if (!a) { if ((st.menu || st.bmenu) && !t.closest('.pop')) { st.menu = false; st.bmenu = null; render(); } return; }
@@ -1355,6 +1556,8 @@ app.addEventListener('click', async e => {
     }
     case 'skipsetup': LS.set('setupSkip', true); go(env.inApp ? 'launch' : 'lib'); break;
     case 'learn': learn(true); break;
+    case 'importnotes': importNotes(); break;
+    case 'more': st.libN += 400; refreshLib(); break;
     case 'unlearn': style = null; LS.set('style', null); render(); break;
     case 'exportall': { let n = 0; for (const x of docs.values()) { if (await exportDoc(x.id).catch(() => false)) n++; } toast(n + ' 件'); break; }
     case 'openvault': { const dir = rootDir(); await env.desk.fs.mkdir(dir, { recursive: true }).catch(() => {}); env.desk.shell.openPath(dir).catch(() => toast('開けません')); break; }
@@ -1516,7 +1719,15 @@ function setPageIcons() {
     const l = document.createElement('link'); l.rel = 'icon'; l.href = url; document.head.appendChild(l);
   } catch {}
 }
-function boot() {
+async function loadStore() {
+  if (!await KV.open()) return;
+  if (LS.get('cache', null)) store('cache', [...docs.values()]);
+  else { const c = await KV.get('cache'); if (Array.isArray(c)) { docs.clear(); for (const d of c) if (d && d.id) docs.set(d.id, d); } }
+  if (LS.get('sync', null)) store('sync', sync);
+  else { const v = await KV.get('sync'); if (v && typeof v === 'object') { Object.assign(sync, v); pathSet = new Set(sync.paths || []); } }
+}
+async function boot() {
+  await loadStore();
   setPageIcons();
   env.mobile = isMobile();
   st.folder = env.mobile ? null : '';

@@ -173,12 +173,22 @@ fn fs_mkdir(path: String) -> Result<(), String> {
 }
 
 #[tauri::command]
-fn fs_write(path: String, data: String) -> Result<(), String> {
+fn fs_write(path: String, data: String, mtime: Option<f64>) -> Result<(), String> {
     let p = expand(&path);
     if let Some(parent) = p.parent() {
         std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
     }
-    std::fs::write(p, data).map_err(|e| e.to_string())
+    std::fs::write(&p, data).map_err(|e| e.to_string())?;
+    // keep the note's own date on the file, so Obsidian and Finder sort it like the original
+    if let Some(ms) = mtime {
+        if ms > 0.0 {
+            let t = std::time::UNIX_EPOCH + std::time::Duration::from_millis(ms as u64);
+            if let Ok(f) = std::fs::OpenOptions::new().write(true).open(&p) {
+                let _ = f.set_modified(t);
+            }
+        }
+    }
+    Ok(())
 }
 
 #[tauri::command]
@@ -221,6 +231,55 @@ fn fs_trash(path: String) -> Result<(), String> {
 #[tauri::command]
 fn open_path(path: String) -> Result<(), String> {
     std::process::Command::new("open").arg(expand(&path)).spawn().map(|_| ()).map_err(|e| e.to_string())
+}
+
+/// Reads every note from Apple Notes (synced from the iPhone through iCloud) as JSON:
+/// id, title, HTML body, created / modified dates, folder path. Locked notes come back without a body.
+const NOTES_JXA: &str = r#"
+const app = Application('Notes');
+const out = [], seen = {};
+const skip = /^(Recently Deleted|最近削除した項目)$/;
+function pathOf(f) {
+  const parts = [f.name()];
+  try { let c = f.container(); while (c && c.class && c.class() === 'folder') { parts.unshift(c.name()); c = c.container(); } } catch (e) {}
+  return parts.join('/');
+}
+function take(f) {
+  let name; try { name = f.name(); } catch (e) { return; }
+  if (skip.test(name)) return;
+  const path = pathOf(f), ns = f.notes;
+  let ids = [];
+  try { ids = ns.id(); } catch (e) { return; }
+  let names = [], cds = [], mds = [], locked = [], bodies = null;
+  try { names = ns.name(); cds = ns.creationDate(); mds = ns.modificationDate(); } catch (e) {}
+  try { locked = ns.passwordProtected(); } catch (e) { locked = ids.map(() => false); }
+  try { bodies = ns.body(); } catch (e) { bodies = null; }
+  for (let i = 0; i < ids.length; i++) {
+    if (seen[ids[i]]) continue; seen[ids[i]] = 1;
+    let body = null;
+    if (!locked[i]) { if (bodies) body = bodies[i]; else { try { body = ns[i].body(); } catch (e) { body = null; } } }
+    if (body) body = body.replace(/<img[^>]*>/gi, '<span>［画像］</span>').replace(/<object[\s\S]*?<\/object>/gi, '<span>［添付］</span>');
+    out.push({ id: ids[i], name: names[i] || '', body: body, created: cds[i] ? cds[i].toISOString() : null, modified: mds[i] ? mds[i].toISOString() : null, folder: path, locked: !!locked[i] });
+  }
+}
+for (const acc of app.accounts()) { let fs = []; try { fs = acc.folders(); } catch (e) {} for (const f of fs) take(f); }
+JSON.stringify(out);
+"#;
+
+#[tauri::command]
+async fn apple_notes_export() -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(|| {
+        let out = std::process::Command::new("/usr/bin/osascript")
+            .args(["-l", "JavaScript", "-e", NOTES_JXA])
+            .output()
+            .map_err(|e| e.to_string())?;
+        if !out.status.success() {
+            return Err(String::from_utf8_lossy(&out.stderr).trim().to_string());
+        }
+        Ok(String::from_utf8_lossy(&out.stdout).trim().to_string())
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 /// Models installed in Ollama, as Ollama's own JSON.
@@ -324,7 +383,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             win_hide, win_show, win_resize, win_on_top, set_shortcut, home_dir, fs_mkdir, fs_write, fs_read, fs_exists,
-            fs_rename, fs_trash, open_path, llm_tags, llm_chat
+            fs_rename, fs_trash, open_path, llm_tags, llm_chat, apple_notes_export
         ])
         .run(tauri::generate_context!())
         .expect("error while running Mind Note");
