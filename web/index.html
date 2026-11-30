@@ -579,6 +579,8 @@ function ghError(e) {
   return navigator.onLine === false ? 'オフライン' : '同期できません';
 }
 
+// meta: a change that is not an edit of the words (private, kind, folder, order of blocks, sent / used marks).
+// It is saved and synced, but the note keeps its date and its place in the list.
 function touch(d, meta) {
   const now = Date.now(); if (!meta) d.updatedAt = now; d.rev = now;
   pend.add(d.id); savePend(); cacheSave();
@@ -1771,7 +1773,7 @@ app.addEventListener('change', e => {
   const [d, b] = ctx(t); if (!d || !b) return;
   if (f === 'done') { const it = b.items.find(x => x.id === t.closest('li').dataset.i); if (it) { it.done = t.checked; t.closest('li').classList.toggle('done', it.done); touch(d); } }
   if (f === 'due') { const it = b.items.find(x => x.id === t.closest('li').dataset.i); if (it) { it.due = t.value; t.classList.toggle('empty', !t.value); touch(d); } }
-  if (f === 'model') { b.model = t.value; touch(d); }
+  if (f === 'model') { b.model = t.value; touch(d, true); }
 });
 const SLASH = /^\/([a-z]+)$/;
 let dragIds = null;
@@ -1876,10 +1878,10 @@ app.addEventListener('click', async e => {
     case 'folders': st.folder = null; st.libQ = ''; render(); break;
     case 'launch': case 'new': go('launch'); break;
     case 'settings': go('settings'); if (env.full) llm.check().then(() => { if (st.view === 'settings') render(); }); break;
-    case 'priv': d.private = !d.private; touch(d); render(); break;
+    case 'priv': d.private = !d.private; touch(d, true); render(); break;
     case 'menu': st.menu = !st.menu; st.bmenu = null; render(); break;
     case 'bmenu': st.bmenu = st.bmenu === b.id ? null : b.id; st.menu = false; render(); break;
-    case 'up': case 'down': { const i = d.blocks.indexOf(b), j = act === 'up' ? i - 1 : i + 1; [d.blocks[i], d.blocks[j]] = [d.blocks[j], d.blocks[i]]; st.bmenu = null; touch(d); render(); break; }
+    case 'up': case 'down': { const i = d.blocks.indexOf(b), j = act === 'up' ? i - 1 : i + 1; [d.blocks[i], d.blocks[j]] = [d.blocks[j], d.blocks[i]]; st.bmenu = null; touch(d, true); render(); break; }
     case 'delblk': {
       st.bmenu = null; const keep = clone(d.blocks); d.blocks = d.blocks.filter(x => x !== b);
       if (!d.blocks.length) d.blocks.push(newBlock('memo'));
@@ -1893,9 +1895,9 @@ app.addEventListener('click', async e => {
     case 'organize': render(); d.oh = ''; for (const x of d.blocks) x.mdh = ''; toast('整理しています…'); orgLast = 0; await autoOrganize(true); toast(fullPath(d).replace(/\//g, ' › ')); break;
     case 'orgall': for (const x of docs.values()) { x.oh = ''; } orgLast = 0; toast('整理しています…'); await autoOrganize(true); toast('整理しました'); break;
     case 'copy': navigator.clipboard?.writeText(b.text || '').then(() => toast('コピーしました'), () => toast('コピーできません')); break;
-    case 'sent': b.sent = !b.sent; touch(d); rerenderBlock(d, b); break;
+    case 'sent': b.sent = !b.sent; touch(d, true); rerenderBlock(d, b); break;
     case 'gen': genChat(d, b, a.closest('.blk').querySelector('[data-f="ask"]').value.trim()); break;
-    case 'plused': b.used = !b.used; touch(d); rerenderBlock(d, b); break;
+    case 'plused': b.used = !b.used; touch(d, true); rerenderBlock(d, b); break;
     case 'docedit': case 'docview': st.prev[b.id] = act === 'docview'; rerenderBlock(d, b); if (act === 'docedit') $(`[data-b="${b.id}"] textarea`)?.focus(); break;
     case 'syncnow': syncLine('同期中…'); await syncNow(true); break;
     case 'connect': {
